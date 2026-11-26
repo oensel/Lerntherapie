@@ -10,8 +10,8 @@ export const FELDER = {
     ['PRAXIS_IBAN', 'IBAN'], ['PRAXIS_BIC', 'BIC'], ['PRAXIS_BANK', 'Bank'], ['PRAXIS_STEUERNR', 'Steuernummer'],
     ['PRAXIS_HINWEIS', 'Hinweis auf der Rechnung'],
   ],
-  // Mail-Zugänge (SMTP/IMAP, Rechnungspostfach) stehen in den E-Mail-Konten (mailkonten, postDienst)
-  eingang: [['GEMINI_MODELL', 'Gemini-Modell (Standard: gemini-3.6-flash)']],
+  // Mail-Zugänge (SMTP/IMAP, Rechnungspostfach) stehen in den E-Mail-Konten (mailkonten, postDienst);
+  // Gemini (GEMINI_API_KEY, GEMINI_MODELL) nur in der .env
   fints: [
     ['FINTS_URL', 'FinTS-Adresse der Bank'], ['FINTS_BLZ', 'Bankleitzahl'], ['FINTS_BENUTZER', 'Anmeldename / Legitimations-ID'],
     ['FINTS_KUNDEN_ID', 'Kunden-ID (falls abweichend)'], ['FINTS_PIN', 'PIN', true], ['FINTS_KONTO', 'Konto (IBAN, falls mehrere)'],

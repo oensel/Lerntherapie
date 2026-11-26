@@ -54,7 +54,8 @@ exports.up = async (knex) => {
       });
     }
   }
-  await knex('konfiguration').whereIn('schluessel', ALT).del();
+  // GEMINI_MODELL ist eine Server-Einstellung (.env), nicht mehr in der Anwendung
+  await knex('konfiguration').whereIn('schluessel', [...ALT, 'GEMINI_MODELL']).del();
 };
 
 exports.down = (knex) => knex.schema.alterTable('mailkonten', (t) => {
