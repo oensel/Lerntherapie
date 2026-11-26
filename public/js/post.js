@@ -103,10 +103,12 @@ ${raster(feld('name', 'Bezeichnung', 'text', 'z. B. Info-Postfach') + feld('abse
 <h3>Postausgang (SMTP)</h3>${raster(feld('smtp_host', 'Server', 'text', 'w0123.kasserver.com') + feld('smtp_port', 'Port', 'text', '465') + feld('smtp_user', 'Benutzername') + feld('smtp_pass', 'Passwort', 'password'))}
 ${feld('bcc', 'Kopie jeder gesendeten Mail an (BCC, optional)')}
 <h3>Verwendung</h3>
-<label class="row" style="gap:8px;font-weight:normal"><input type="checkbox" name="versand" style="width:auto" ${b.versand ? 'checked' : ''}>Rechnungen und Mahnungen über dieses Konto versenden</label>
-<label class="row" style="gap:8px;font-weight:normal"><input type="checkbox" name="rechnungseingang" style="width:auto" ${b.rechnungseingang ? 'checked' : ''}>Rechnungseingang: Belege (PDF/Bild-Anhänge ungelesener Mails) aus diesem Postfach übernehmen</label>
-${feld('rechnung_ordner', 'Ordner für den Rechnungseingang', 'text', 'INBOX')}
-<p class="sub" style="margin:0">Beide Schalter gelten jeweils nur für ein Konto; ein anderes Konto verliert ihn beim Speichern.</p>
+<div class="pschalter-reihe">
+<label class="pschalter"><input type="checkbox" role="switch" name="versand" ${b.versand ? 'checked' : ''}><span><b>Rechnungsversand</b><span class="sub">Rechnungen und Mahnungen werden über dieses Konto versendet.</span></span></label>
+<label class="pschalter"><input type="checkbox" role="switch" name="rechnungseingang" ${b.rechnungseingang ? 'checked' : ''}><span><b>Rechnungseingang</b><span class="sub">PDF- und Bild-Anhänge ungelesener Mails erscheinen unter Belege.</span></span></label>
+</div>
+<div class="pk-ordner">${feld('rechnung_ordner', 'Ordner für den Rechnungseingang', 'text', 'INBOX')}</div>
+<p class="sub" style="margin:6px 0 0">Jede Verwendung gilt für höchstens ein Konto; ein anderes Konto verliert sie beim Speichern.</p>
 ${P.verschl ? '<p class="hint">Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.</p>' : '<p class="hint"><b>Passwörter können noch nicht gespeichert werden:</b> GEHEIM_SCHLUESSEL in der .env des Servers setzen.</p>'}
 <div class="row">${b.id ? `<button type="button" data-pkweg="${b.id}">Konto entfernen</button>` : ''}<span class="sp"></span><button type="button" data-pkabbruch>Abbrechen</button><button class="pri">Speichern</button></div></form>` : '<div class="row" style="margin-top:12px"><button class="pri" data-pkbearb="neu">Konto hinzufügen</button></div>';
     return `<div class="card" style="max-width:900px"><h2 style="margin-top:0">E-Mail-Konten für die Seite Post</h2>
