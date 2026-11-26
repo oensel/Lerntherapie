@@ -3,11 +3,12 @@ import nodemailer from 'nodemailer';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { simpleParser } from 'mailparser';
 import { schluessel, verschluesseln, entschluesseln } from './konfigDienst.js';
-import { standardKonto, imapOptionen, smtpOptionen, kontoAnzeige, ordnerSortieren, adressen, adresseGueltig, reineAdresse, antwortEntwurf, ordnerNameGueltig } from './postLogik.js';
+import { standardKonto, imapOptionen, smtpOptionen, kontoAnzeige, ordnerSortieren, adressen, adresseGueltig, reineAdresse, antwortEntwurf, ordnerNameGueltig, kontoWerte } from './postLogik.js';
 
 const fehler = (status, text) => Object.assign(new Error(text), { status, expose: true });
 const SEITE = 50;
-const FELDER = ['name', 'absender', 'imap_host', 'imap_port', 'imap_user', 'smtp_host', 'smtp_port', 'smtp_user', 'bcc', 'signatur'];
+const FELDER = ['name', 'absender', 'imap_host', 'imap_port', 'imap_user', 'smtp_host', 'smtp_port', 'smtp_user', 'bcc', 'signatur', 'rechnung_ordner'];
+const SCHALTER = ['versand', 'rechnungseingang']; // je höchstens ein Konto
 const sichtbar = (a) => a.contentDisposition === 'attachment' || !a.contentId || !a.related;
 
 // Webmailer: mehrere Konten (Tabelle mailkonten) plus Konto 0 aus den Einstellungen IMAP_*/SMTP_*.
@@ -16,10 +17,12 @@ export function erstellePostDienst(knex, { werte = async () => process.env, env 
   const key = schluessel(env);
   const ent = (v) => { if (!v || !key) return null; try { return entschluesseln(v, key); } catch { return null; } };
 
+  const dbKonten = async () => (await knex('mailkonten').orderBy('id')).map((k) => ({ ...k, imap_pass: ent(k.imap_pass), smtp_pass: ent(k.smtp_pass) }));
+  // Konto 0 (Werte aus der .env) nur, solange kein Konto Rechnungen versendet
   async function konten() {
-    const std = standardKonto(await werte());
-    const db = (await knex('mailkonten').orderBy('id')).map((k) => ({ ...k, imap_pass: ent(k.imap_pass), smtp_pass: ent(k.smtp_pass) }));
-    return std ? [std, ...db] : db;
+    const db = await dbKonten();
+    const std = db.some((k) => k.versand) ? null : standardKonto(await werte());
+    return std ? [{ ...std, versand: true }, ...db] : db;
   }
   async function konto(id) {
     const k = (await konten()).find((x) => x.id === Number(id));
@@ -35,15 +38,20 @@ export function erstellePostDienst(knex, { werte = async () => process.env, env 
       if (v === null) z[f] = null;
       else if (v) { if (!key) throw fehler(400, 'Zum Speichern von Passwörtern GEHEIM_SCHLUESSEL in der .env setzen'); z[f] = verschluesseln(String(v), key); }
     }
+    for (const f of SCHALTER) if (f in daten) z[f] = !!daten[f];
+    if (z.rechnungseingang && !(daten.imap_host ?? true)) throw fehler(400, 'Für den Rechnungseingang einen Posteingang (IMAP) eintragen');
+    const einzig = async (neuId) => { for (const f of SCHALTER) if (z[f]) await knex('mailkonten').whereNot({ id: neuId }).update({ [f]: false }); };
     if (id === undefined) {
       if (!z.name || !z.absender) throw fehler(400, 'Name und Absender sind Pflicht');
       const [n] = await knex('mailkonten').insert(z).returning('id');
+      await einzig(n.id ?? n);
       return n.id ?? n;
     }
     if (id === 0) throw fehler(400, 'Das erste Konto wird unter System, Reiter E-Mail gepflegt');
     if ('name' in z && !z.name) throw fehler(400, 'Name ist Pflicht');
     if ('absender' in z && !z.absender) throw fehler(400, 'Absender ist Pflicht');
     if (!(await knex('mailkonten').where({ id }).update(z))) throw fehler(404, 'Konto nicht gefunden');
+    await einzig(id);
     return id;
   }
   const kontoLoeschen = async (id) => { if (!id || !(await knex('mailkonten').where({ id }).del())) throw fehler(404, 'Konto nicht gefunden'); };
@@ -213,6 +221,8 @@ export function erstellePostDienst(knex, { werte = async () => process.env, env 
     konten: async () => (await konten()).map(kontoAnzeige), kontoSpeichern, kontoLoeschen, testen,
     ordner, liste, mail, anhang, entwurf, verschieben, loeschen, gelesen, ordnerAnlegen, senden, entwurfSpeichern,
     verschluesselung: !!key,
+    // Einstellungen für mailDienst/eingangDienst: konfigDienst-Werte, Mail-Zugänge aus den Konten
+    werte: async () => kontoWerte(await werte(), await dbKonten()),
   };
 }
 

@@ -20,18 +20,20 @@ import { getEingangRoutes } from './routes/eingangRoutes.js';
 import { erstelleDatevDienst } from './services/datevDienst.js';
 import { getTerminartenRoutes } from './routes/terminartenRoutes.js';
 import { getPostRoutes } from './routes/postRoutes.js';
+import { erstellePostDienst } from './services/postDienst.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 
 export function erstelleApp(db, {
   konfig = erstelleKonfigDienst(db),
+  postDienst = erstellePostDienst(db, { werte: konfig.wirksam }),
+  werte = postDienst.werte, // Einstellungen inkl. Mail-Zugängen aus den E-Mail-Konten
   rechnungsDienst = erstelleRechnungsDienst(db),
   umsatzDienst = erstelleUmsatzDienst(db, { werte: konfig.wirksam, nachAbruf: rechnungsDienst.abgleichen }),
-  mailDienst = erstelleMailDienst(db, { werte: konfig.wirksam }),
-  eingangDienst = erstelleEingangDienst(db, { werte: konfig.wirksam }),
-  rechnungsVersand = erstelleRechnungsVersand(db, mailDienst, { werte: konfig.wirksam }),
-  postDienst = undefined,
+  mailDienst = erstelleMailDienst(db, { werte }),
+  eingangDienst = erstelleEingangDienst(db, { werte }),
+  rechnungsVersand = erstelleRechnungsVersand(db, mailDienst, { werte }),
 } = {}) {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
@@ -60,8 +62,8 @@ export function erstelleApp(db, {
     res.type('text/csv; charset=windows-1252').set('content-disposition', `attachment; filename="${x.dateiname}"`).send(x.datei);
   });
   app.use('/api/eingang', getEingangRoutes(eingangDienst));
-  app.use('/api/post', getPostRoutes(db, { werte: konfig.wirksam, ...(postDienst && { post: postDienst }) }));
-  app.use('/api/rechnungen', getRechnungenRoutes(db, rechnungsDienst, mailDienst, konfig.wirksam, rechnungsVersand));
+  app.use('/api/post', getPostRoutes(db, { post: postDienst }));
+  app.use('/api/rechnungen', getRechnungenRoutes(db, rechnungsDienst, mailDienst, werte, rechnungsVersand));
 
   app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -78,10 +80,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const rechnungsDienst = erstelleRechnungsDienst(knex);
   const umsatzDienst = erstelleUmsatzDienst(knex, { werte: konfig.wirksam, nachAbruf: rechnungsDienst.abgleichen });
   if (process.env.FINTS_ZEITPLAN !== 'aus') umsatzDienst.starteZeitplan();
-  const mailDienst = erstelleMailDienst(knex, { werte: konfig.wirksam });
-  const rechnungsVersand = erstelleRechnungsVersand(knex, mailDienst, { werte: konfig.wirksam });
+  const postDienst = erstellePostDienst(knex, { werte: konfig.wirksam });
+  const werte = postDienst.werte;
+  const mailDienst = erstelleMailDienst(knex, { werte });
+  const rechnungsVersand = erstelleRechnungsVersand(knex, mailDienst, { werte });
   if (process.env.RECHNUNG_ZEITPLAN !== 'aus') rechnungsDienst.starteZeitplan({ nachLauf: rechnungsVersand.nachLauf });
-  const eingangDienst = erstelleEingangDienst(knex, { werte: konfig.wirksam });
+  const eingangDienst = erstelleEingangDienst(knex, { werte });
   if (process.env.EINGANG_ZEITPLAN !== 'aus') eingangDienst.starteZeitplan();
-  erstelleApp(knex, { konfig, umsatzDienst, rechnungsDienst, eingangDienst, mailDienst, rechnungsVersand }).listen(PORT, () => console.log(`Lerntherapie-Manager auf http://localhost:${PORT}`));
+  erstelleApp(knex, { konfig, postDienst, werte, umsatzDienst, rechnungsDienst, eingangDienst, mailDienst, rechnungsVersand }).listen(PORT, () => console.log(`Lerntherapie-Manager auf http://localhost:${PORT}`));
 }

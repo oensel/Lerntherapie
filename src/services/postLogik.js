@@ -83,3 +83,22 @@ export function ordnerNameGueltig(n) {
   const s = String(n ?? '').trim();
   return s.length > 0 && s.length <= 100 && !/[\x00-\x1f*%]/.test(s) && !/^[./]|[./]$/.test(s);
 }
+
+// Einstellungen für Rechnungs-/Mahnungsversand (SMTP_*, MAIL_*) und Rechnungseingang (RECHNUNG_IMAP_*) aus den Konten.
+// Ohne Versandkonto bleiben die Werte aus der .env; ohne Eingangskonto ist der Rechnungseingang aus.
+export function kontoWerte(basis, konten) {
+  const w = { ...basis };
+  const v = konten.find((k) => k.versand);
+  if (v) {
+    Object.assign(w, {
+      SMTP_HOST: v.smtp_host || '', SMTP_PORT: v.smtp_port ? String(v.smtp_port) : '', SMTP_USER: v.smtp_user || '', SMTP_PASS: v.smtp_pass || '',
+      MAIL_ABSENDER: v.absender || '', MAIL_BCC: v.bcc || '',
+      IMAP_HOST: v.imap_host || '', IMAP_PORT: v.imap_port ? String(v.imap_port) : '', IMAP_USER: v.imap_user || '', IMAP_PASS: v.imap_pass || '',
+    });
+  }
+  const e = konten.find((k) => k.rechnungseingang);
+  Object.assign(w, e
+    ? { RECHNUNG_IMAP_HOST: e.imap_host || '', RECHNUNG_IMAP_PORT: e.imap_port ? String(e.imap_port) : '', RECHNUNG_IMAP_USER: e.imap_user || '', RECHNUNG_IMAP_PASS: e.imap_pass || '', RECHNUNG_IMAP_ORDNER: e.rechnung_ordner || 'INBOX' }
+    : { RECHNUNG_IMAP_HOST: '', RECHNUNG_IMAP_USER: '', RECHNUNG_IMAP_PASS: '' });
+  return w;
+}

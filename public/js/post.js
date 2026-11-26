@@ -94,7 +94,7 @@ ${anh ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin:10px 0">${anh}</d
   function kontenReiter() {
     if (!P.konten) { kontenLaden().then(render, (e) => { P.fehler = e.message; render(); }); return '<p class="sub">Konten werden geladen …</p>'; }
     const b = P.bearbeiten;
-    const liste = P.konten.map((x) => `<tr><td><b>${esc(x.name)}</b><br><span class="sub">${esc(x.absender)}</span></td><td>${x.imap_host ? `${esc(x.imap_host)}${x.imap_pass ? '' : ' <span class="sub">(ohne Passwort)</span>'}` : '<span class="sub">–</span>'}</td><td>${x.smtp_host ? esc(x.smtp_host) : '<span class="sub">–</span>'}</td><td class="n">${x.standard ? '<span class="sub">Reiter E-Mail</span>' : `<button class="sm" data-pkbearb="${x.id}">Bearbeiten</button>`} <button class="sm" data-pktest="${x.id}">Testen</button></td></tr>`).join('');
+    const liste = P.konten.map((x) => `<tr><td><b>${esc(x.name)}</b><br><span class="sub">${esc(x.absender)}</span>${x.versand ? '<br><span class="badge" title="Rechnungen und Mahnungen werden über dieses Konto versendet">Rechnungsversand</span>' : ''}${x.rechnungseingang ? ' <span class="badge" title="Belege werden aus diesem Postfach übernommen">Rechnungseingang</span>' : ''}</td><td>${x.imap_host ? `${esc(x.imap_host)}${x.imap_pass ? '' : ' <span class="sub">(ohne Passwort)</span>'}` : '<span class="sub">–</span>'}</td><td>${x.smtp_host ? esc(x.smtp_host) : '<span class="sub">–</span>'}</td><td class="n">${x.standard ? '<span class="sub">aus der .env</span>' : `<button class="sm" data-pkbearb="${x.id}">Bearbeiten</button>`} <button class="sm" data-pktest="${x.id}">Testen</button></td></tr>`).join('');
     const feld = (n, l, typ = 'text', ph = '') => `<div><label for="pk-${n}">${l}</label><input id="pk-${n}" name="${n}" type="${typ}" ${typ === 'password' ? `autocomplete="new-password" placeholder="${b?.[n] ? 'gespeichert – leer lassen, um es zu behalten' : 'nicht gesetzt'}"` : `value="${esc(b?.[n] ?? '')}" placeholder="${esc(ph)}"`}></div>`;
     const raster = (inhalt) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 14px">${inhalt}</div>`;
     const formular = b ? `<form class="card" id="pkform" data-id="${b.id ?? ''}" style="max-width:720px;margin-top:16px"><h2 style="margin-top:0">${b.id ? 'Konto bearbeiten' : 'Neues Konto'}</h2>
@@ -102,11 +102,16 @@ ${raster(feld('name', 'Bezeichnung', 'text', 'z. B. Info-Postfach') + feld('abse
 <h3>Posteingang (IMAP)</h3>${raster(feld('imap_host', 'Server', 'text', 'w0123.kasserver.com') + feld('imap_port', 'Port', 'text', '993') + feld('imap_user', 'Benutzername') + feld('imap_pass', 'Passwort', 'password'))}
 <h3>Postausgang (SMTP)</h3>${raster(feld('smtp_host', 'Server', 'text', 'w0123.kasserver.com') + feld('smtp_port', 'Port', 'text', '465') + feld('smtp_user', 'Benutzername') + feld('smtp_pass', 'Passwort', 'password'))}
 ${feld('bcc', 'Kopie jeder gesendeten Mail an (BCC, optional)')}
+<h3>Verwendung</h3>
+<label class="row" style="gap:8px;font-weight:normal"><input type="checkbox" name="versand" style="width:auto" ${b.versand ? 'checked' : ''}>Rechnungen und Mahnungen über dieses Konto versenden</label>
+<label class="row" style="gap:8px;font-weight:normal"><input type="checkbox" name="rechnungseingang" style="width:auto" ${b.rechnungseingang ? 'checked' : ''}>Rechnungseingang: Belege (PDF/Bild-Anhänge ungelesener Mails) aus diesem Postfach übernehmen</label>
+${feld('rechnung_ordner', 'Ordner für den Rechnungseingang', 'text', 'INBOX')}
+<p class="sub" style="margin:0">Beide Schalter gelten jeweils nur für ein Konto; ein anderes Konto verliert ihn beim Speichern.</p>
 ${P.verschl ? '<p class="hint">Passwörter werden verschlüsselt gespeichert und nie wieder angezeigt.</p>' : '<p class="hint"><b>Passwörter können noch nicht gespeichert werden:</b> GEHEIM_SCHLUESSEL in der .env des Servers setzen.</p>'}
 <div class="row">${b.id ? `<button type="button" data-pkweg="${b.id}">Konto entfernen</button>` : ''}<span class="sp"></span><button type="button" data-pkabbruch>Abbrechen</button><button class="pri">Speichern</button></div></form>` : '<div class="row" style="margin-top:12px"><button class="pri" data-pkbearb="neu">Konto hinzufügen</button></div>';
     return `<div class="card" style="max-width:900px"><h2 style="margin-top:0">E-Mail-Konten für die Seite Post</h2>
 <table><thead><tr><th>Konto</th><th>Posteingang</th><th>Postausgang</th><th></th></tr></thead><tbody>${liste || '<tr><td colspan="4" class="sub">Noch keine Konten.</td></tr>'}</tbody></table>
-<p class="hint">Das erste Konto kommt aus dem Reiter E-Mail (dort auch für den Rechnungs- und Mahnungsversand). Das Rechnungspostfach unter Rechnungseingang bleibt davon getrennt.</p></div>${formular}`;
+<p class="hint">Alle Konten erscheinen auf der Seite Post. Ein Konto versendet die Rechnungen und Mahnungen, ein Konto (auch dasselbe) ist das Rechnungspostfach: ungelesene Mails mit PDF- oder Bildanhang erscheinen dann unter <a href="#eingang">Belege</a>.${P.konten.some((x) => x.standard) ? ' Das Konto „aus der .env“ gilt, bis ein eigenes Konto den Rechnungsversand übernimmt.' : ''}</p></div>${formular}`;
   }
 
   // ---------- Ereignisse ----------
@@ -184,7 +189,7 @@ ${P.verschl ? '<p class="hint">Passwörter werden verschlüsselt gespeichert und
     }
     if (f.id === 'pkform') {
       const daten = {};
-      for (const el of f.querySelectorAll('[name]')) { if (el.type !== 'password' || el.value) daten[el.name] = el.value; }
+      for (const el of f.querySelectorAll('[name]')) { if (el.type === 'checkbox') daten[el.name] = el.checked; else if (el.type !== 'password' || el.value) daten[el.name] = el.value; }
       try {
         await api(f.dataset.id ? `/post/konten/${f.dataset.id}` : '/post/konten', { methode: f.dataset.id ? 'PUT' : 'POST', daten });
         P.bearbeiten = null; await kontenLaden(); hinweis('Konto gespeichert.');
