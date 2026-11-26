@@ -58,7 +58,10 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
   const abrufen = io.postfach ?? postfachAbrufen;
   let warteschlange = Promise.resolve();
 
-  /** Mails übernehmen; doppelte (gleiche Message-ID und Teil) werden übersprungen. Gibt die Zahl neuer Belege zurück. */
+  /**
+   * Mails übernehmen; doppelte (gleiche Message-ID und Teil) werden übersprungen. Jeder neue Beleg wird sofort von
+   * Gemini ausgelesen und bleibt als Vorschlag (status 'neu') im Postfach, bis er verbucht wird. Gibt die Zahl neuer Belege zurück.
+   */
   async function mailsUebernehmen(mails) {
     let neu = 0;
     for (const m of mails) {
@@ -69,8 +72,10 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
           quelle: 'mail', mail_message_id: m.messageId?.slice(0, 250) || null, mail_teil: i + 1,
           mail_absender: absender?.slice(0, 250), mail_betreff: m.subject?.slice(0, 250) || null,
           empfangen_am: m.date || new Date(), dateiname: a.filename?.slice(0, 250) || `beleg-${i + 1}.pdf`, mime: a.contentType, datei: a.content,
+          verarbeitung: 'wartet',
         }).onConflict(knex.raw('(mail_message_id, mail_teil) where mail_message_id is not null')).ignore().returning('id');
         neu += z.length;
+        for (const { id } of z) einreihen(id);
       }
     }
     return neu;
@@ -88,11 +93,13 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     return markieren(id);
   }
 
-  /** Als Eingangsrechnung markieren und das Auslesen einreihen. */
+  /** Vorschlag verbuchen (Eingangsrechnung); noch nicht ausgelesene Belege werden dabei ausgelesen. */
   async function markieren(id) {
-    const n = await knex('eingangsrechnungen').where({ id }).whereIn('status', ['neu', 'verworfen']).update({ status: 'eingang', verarbeitung: 'wartet', verarbeitung_hinweis: null });
-    if (!n) throw Object.assign(new Error('Beleg nicht gefunden oder schon markiert'), { status: 404, expose: true });
-    einreihen(id);
+    const r = await knex('eingangsrechnungen').where({ id }).whereIn('status', ['neu', 'verworfen']).first('verarbeitung');
+    if (!r) throw Object.assign(new Error('Beleg nicht gefunden oder schon verbucht'), { status: 404, expose: true });
+    const lesen = r.verarbeitung === 'offen';
+    await knex('eingangsrechnungen').where({ id }).update({ status: 'eingang', ...(lesen ? { verarbeitung: 'wartet', verarbeitung_hinweis: null } : {}) });
+    if (lesen) einreihen(id);
     return knex('eingangsrechnungen').where({ id }).first('id', 'status', 'verarbeitung');
   }
 
@@ -223,7 +230,7 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     return Number(r.n);
   }
 
-  /** Postfach alle 30 Minuten abrufen, wenn eingerichtet; beim Start hängengebliebene Aufträge wieder einreihen. */
+  /** Postfach alle 15 Minuten abrufen, wenn eingerichtet; beim Start hängengebliebene Aufträge wieder einreihen. */
   function starteZeitplan() {
     knex('eingangsrechnungen').whereIn('verarbeitung', ['wartet', 'laeuft']).pluck('id').then((ids) => ids.forEach(einreihen)).catch(() => {});
     const lauf = async () => {
@@ -231,7 +238,7 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
       if (!env.RECHNUNG_IMAP_HOST) return;
       try { const { neu } = await postfach(); if (neu) console.log(`Rechnungspostfach: ${neu} neue Belege`); } catch (e) { console.error('Rechnungspostfach:', e.message); }
     };
-    const t = setInterval(lauf, 30 * 60 * 1000); t.unref();
+    const t = setInterval(lauf, 15 * 60 * 1000); t.unref();
     lauf();
     return { stopp: () => clearInterval(t) };
   }
