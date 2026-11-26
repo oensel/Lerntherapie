@@ -19,6 +19,7 @@ import { erstelleEingangDienst } from './services/eingangDienst.js';
 import { getEingangRoutes } from './routes/eingangRoutes.js';
 import { erstelleDatevDienst } from './services/datevDienst.js';
 import { getTerminartenRoutes } from './routes/terminartenRoutes.js';
+import { getPostRoutes } from './routes/postRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -30,6 +31,7 @@ export function erstelleApp(db, {
   mailDienst = erstelleMailDienst(db, { werte: konfig.wirksam }),
   eingangDienst = erstelleEingangDienst(db, { werte: konfig.wirksam }),
   rechnungsVersand = erstelleRechnungsVersand(db, mailDienst, { werte: konfig.wirksam }),
+  postDienst = undefined,
 } = {}) {
   const app = express();
   app.use(express.json({ limit: '25mb' }));
@@ -58,6 +60,7 @@ export function erstelleApp(db, {
     res.type('text/csv; charset=windows-1252').set('content-disposition', `attachment; filename="${x.dateiname}"`).send(x.datei);
   });
   app.use('/api/eingang', getEingangRoutes(eingangDienst));
+  app.use('/api/post', getPostRoutes(db, { werte: konfig.wirksam, ...(postDienst && { post: postDienst }) }));
   app.use('/api/rechnungen', getRechnungenRoutes(db, rechnungsDienst, mailDienst, konfig.wirksam, rechnungsVersand));
 
   app.use(express.static(path.join(__dirname, '..', 'public')));

@@ -134,3 +134,21 @@ td.n,th.n{text-align:right;white-space:nowrap}tr.click{cursor:pointer}tr.click:h
 /* Tabellen ohne Zeilenumbruch in den Zellen (z. B. Terminarten) */
 table.einzeilig{width:100%}table.einzeilig th,table.einzeilig td{white-space:nowrap}
 table.einzeilig td:last-child{width:1%}
+
+/* Post (Webmailer): Ordner | Liste | Lesen/Schreiben */
+.pgrid{display:grid;grid-template-columns:190px minmax(260px,380px) 1fr;gap:12px;align-items:start}
+.pspalte{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0}
+.pordnerliste{display:flex;flex-direction:column;gap:2px}
+.pordner{display:flex;justify-content:space-between;align-items:center;text-align:left;border:0;background:none;padding:6px 8px;border-radius:6px;cursor:pointer}
+.pordner.on{background:var(--mainbg);font-weight:600}
+.plist{padding:0;max-height:calc(100vh - 170px);overflow:auto}
+.pleiste{position:sticky;top:0;background:var(--panel);padding:8px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:6px;z-index:1}.pleiste select{width:auto}
+.pmail{display:flex;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer}.pmail:hover{background:var(--bg)}
+.pmail.on{background:var(--mainbg)}.pmail.neu .pbetreff,.pmail.neu .pvon{font-weight:700}.pmail input{width:auto;margin:3px 0 0}
+.pmk{flex:1;min-width:0}.pvon,.pbetreff{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pvon{font-weight:500}
+.ptext{white-space:pre-wrap;word-break:break-word;margin-top:12px}
+.phtml{width:100%;height:60vh;border:1px solid var(--line);border-radius:6px;margin-top:12px;background:#fff}
+.pgrid.schreiben{grid-template-columns:190px 1fr}.pgrid.schreiben .plist{display:none}
+@media(max-width:1400px){.pgrid.offen{grid-template-columns:minmax(220px,320px) 1fr}.pgrid.offen .pordnerliste{display:none}.pgrid.schreiben{grid-template-columns:1fr}}
+@media(max-width:1000px){.pgrid{grid-template-columns:1fr}.pgrid.offen .pordnerliste,.pgrid.offen .plist{display:none}.plist{max-height:none}}
+.pzurueck{display:none}@media(max-width:1400px){.pzurueck{display:inline-block}}

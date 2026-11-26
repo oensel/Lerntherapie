@@ -26,6 +26,8 @@ const montag = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate
 const plusTage = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const monatName = (d) => d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 
+import { erstellePost } from './post.js';
+
 async function api(pfad, { methode = 'GET', daten } = {}) {
   const r = await fetch('/api' + pfad, {
     method: methode,
@@ -373,10 +375,12 @@ ${R.filter !== 'erstellen' ? `<div class="row" style="margin:0 0 8px;flex-wrap:w
 <div class="row" style="margin-top:8px"><a href="/api/rechnungen/${p.id}/pdf" target="_blank" class="btn">PDF öffnen</a>${p.status !== 'storniert' ? `<button data-mail="/rechnungen/${p.id}">${p.versendet_am ? 'Erneut per E-Mail' : 'Per E-Mail senden'}</button>` : ''}${p.status === 'offen' ? `<button data-rest="bezahlt">Als bezahlt markieren</button>${p.mahnstufe < 3 && tagStr(new Date(p.faellig_am)) < heute() ? `<button data-mahnen="${p.id}" data-sofort>${['Zahlungserinnerung', 'Mahnung', 'Letzte Mahnung'][p.mahnstufe]} erstellen</button>` : ''}<button data-rest="storniert">Stornieren</button>` : p.status === 'bezahlt' ? '<button data-rest="offen">Wieder offen</button>' : ''}</div>` : ''}</div></div>`;
   },
 
+  post: () => POST.ansicht(),
+
   system() {
-    const reiter = ['mail', 'eingang', 'fints'].includes(V._stab) ? V._stab : 'mail';
+    const reiter = ['mail', 'konten', 'eingang', 'fints'].includes(V._stab) ? V._stab : 'mail';
     return `<h1>System</h1><p class="sub">Technische Verbindungen: Mailserver, Rechnungspostfach und Bankzugang.</p>
-<div class="tabs">${[['mail', 'E-Mail'], ['eingang', 'Rechnungseingang'], ['fints', 'Bank (FinTS)']].map(([i, l]) => `<button data-stab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>${konfFormular(reiter)}`;
+<div class="tabs">${[['mail', 'E-Mail'], ['konten', 'E-Mail-Konten'], ['eingang', 'Rechnungseingang'], ['fints', 'Bank (FinTS)']].map(([i, l]) => `<button data-stab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>${reiter === 'konten' ? POST.kontenReiter() : konfFormular(reiter)}`;
   },
 
   einstellungen() {
@@ -464,7 +468,7 @@ ${['praxis', 'datev'].includes(reiter) ? '' : KONF.verschluesselung ? '<p class=
 <div class="row"><span class="sp"></span><button class="pri">Einstellungen speichern</button></div></form>`;
 
 // ---------- Rahmen ----------
-const NAV = [['uebersicht', 'Übersicht'], ['kalender', 'Kalender'], ['klienten', 'Klienten'], ['rechnungen', 'Rechnungen'], ['eingang', 'Belege'], ['umsaetze', 'Umsätze'], ['einstellungen', 'Einstellungen'], ['system', 'System']];
+const NAV = [['uebersicht', 'Übersicht'], ['kalender', 'Kalender'], ['klienten', 'Klienten'], ['rechnungen', 'Rechnungen'], ['eingang', 'Belege'], ['umsaetze', 'Umsätze'], ['post', 'Post'], ['einstellungen', 'Einstellungen'], ['system', 'System']];
 const nav = document.getElementById('nav'), main = document.getElementById('main'), pop = document.getElementById('pop'), dlg = document.getElementById('dlg');
 
 function ansicht() {
@@ -505,6 +509,7 @@ function popup(text, { ja, nein, gefahr } = {}) {
 }
 const hinweis = (text) => popup(text);
 const frage = (text, ja = 'Ja', gefahr = true) => popup(text, { ja, nein: 'Abbrechen', gefahr });
+const POST = erstellePost({ api, esc, render: () => render(), hinweis, frage });
 
 // ---------- Dialoge ----------
 function statusDialog(id) {
@@ -903,6 +908,7 @@ addEventListener('hashchange', async () => {
   if (location.hash === '#umsaetze') { await ladeUmsatzStatus(); await ladeUmsaetze(); }
   if (location.hash === '#rechnungen') await ladeVorschau();
   if (location.hash === '#eingang') { await ladeEingang().catch((x) => { S.fehler = x.message; }); eingangBeobachten(); }
+  if (location.hash === '#post') POST.laden();
   if (['#einstellungen', '#system'].includes(location.hash)) { render(); try { KONF = await api('/konfiguration'); } catch (x) { S.fehler = x.message; } }
   render();
 });
@@ -919,6 +925,7 @@ addEventListener('keydown', (e) => {
   if (location.hash === '#umsaetze') await ladeUmsaetze();
   if (location.hash === '#eingang') { await ladeEingang().catch((x) => { S.fehler = x.message; }); eingangBeobachten(); }
   await ladeVorschau();
+  if (location.hash === '#post') POST.laden();
   if (['#einstellungen', '#system'].includes(location.hash)) { try { KONF = await api('/konfiguration'); } catch (x) { S.fehler = x.message; } }
   render();
 })();

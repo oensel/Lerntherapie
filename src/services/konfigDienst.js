@@ -34,7 +34,7 @@ const ALLE = Object.values(FELDER).flat();
 const GEHEIM = new Set(ALLE.filter(([, , g]) => g).map(([k]) => k));
 const ERLAUBT = new Set(ALLE.map(([k]) => k));
 
-function schluessel(env) {
+export function schluessel(env) {
   const s = env.GEHEIM_SCHLUESSEL || env.JWT_SECRET;
   if (!s || s === 'bitte-aendern') return null;
   return crypto.scryptSync(s, 'lerntherapie-konfiguration', 32);
