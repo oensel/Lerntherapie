@@ -43,7 +43,7 @@ export function erstelleMailDienst(knex, { werte = async () => process.env, tran
   // Sendet und protokolliert; wirft bei Fehlern weiter, nachdem der Fehlversuch protokolliert ist
   async function sende({ an, betreff, text, anhang, rechnung_id = null, mahnung_id = null }) {
     const v = await verbindung();
-    if (!v) throw Object.assign(new Error('E-Mail-Versand ist nicht eingerichtet (Einstellungen → E-Mail)'), { status: 503, expose: true });
+    if (!v) throw Object.assign(new Error('E-Mail-Versand ist nicht eingerichtet (System, E-Mail-Konten: ein Konto als Versandkonto für Rechnungen markieren)'), { status: 503, expose: true });
     try {
       const info = await v.versender.sendMail({
         from: v.absender, to: an, bcc: v.bcc, subject: betreff, text,

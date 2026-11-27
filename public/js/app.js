@@ -26,6 +26,8 @@ const montag = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate
 const plusTage = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const monatName = (d) => d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 
+import { erstellePost } from './post.js';
+
 async function api(pfad, { methode = 'GET', daten } = {}) {
   const r = await fetch('/api' + pfad, {
     method: methode,
@@ -376,10 +378,12 @@ ${R.filter !== 'erstellen' ? `<div class="row" style="margin:0 0 8px;flex-wrap:w
 <div class="row" style="margin-top:8px"><a href="/api/rechnungen/${p.id}/pdf" target="_blank" class="btn">PDF öffnen</a>${p.status !== 'storniert' ? `<button data-mail="/rechnungen/${p.id}">${p.versendet_am ? 'Erneut per E-Mail' : 'Per E-Mail senden'}</button>` : ''}${p.status === 'offen' ? `<button data-rest="bezahlt">Als bezahlt markieren</button>${p.mahnstufe < 3 && tagStr(new Date(p.faellig_am)) < heute() ? `<button data-mahnen="${p.id}" data-sofort>${['Zahlungserinnerung', 'Mahnung', 'Letzte Mahnung'][p.mahnstufe]} erstellen</button>` : ''}<button data-rest="storniert">Stornieren</button>` : p.status === 'bezahlt' ? '<button data-rest="offen">Wieder offen</button>' : ''}</div>` : ''}</div></div>`;
   },
 
+  post: () => POST.ansicht(),
+
   system() {
-    const reiter = ['mail', 'eingang', 'fints'].includes(V._stab) ? V._stab : 'mail';
+    const reiter = ['konten', 'fints'].includes(V._stab) ? V._stab : 'konten';
     return `<h1>System</h1><p class="sub">Technische Verbindungen: Mailserver, Rechnungspostfach und Bankzugang.</p>
-<div class="tabs">${[['mail', 'E-Mail'], ['eingang', 'Rechnungseingang'], ['fints', 'Bank (FinTS)']].map(([i, l]) => `<button data-stab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>${konfFormular(reiter)}`;
+<div class="tabs">${[['konten', 'E-Mail-Konten'], ['fints', 'Bank (FinTS)']].map(([i, l]) => `<button data-stab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>${reiter === 'konten' ? POST.kontenReiter() : konfFormular(reiter)}`;
   },
 
   einstellungen() {
@@ -393,7 +397,7 @@ ${reiter === 'terminarten' ? `<div class="card"><table class="stack einzeilig"><
 </div>`
 : reiter === 'rechnungslauf' ? `<form class="card" id="avform" style="max-width:620px"><h2 style="margin-top:0">Monatlicher Rechnungslauf</h2><p>Am <b>3. jedes Monats um 06:00 Uhr</b> werden die Rechnungen für den Vormonat erstellt (nächster Lauf: ${datum(naechsterLauf())}).</p>
 <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="checkbox" name="autoversand" ${EIN.autoversand ? 'checked' : ''} style="width:auto;min-height:0;margin-top:3px"><span><b>Rechnungen automatisch per E-Mail versenden</b><br><span class="sub" style="margin:0">Direkt nach dem Lauf geht jede Rechnung mit dem Standardtext an die E-Mail-Adresse des Zahlers. Ausgeschaltet bleiben sie im Rechnungsausgang, bis du sie geprüft und gesendet hast.</span></span></label>
-<p class="hint">Rechnungen ohne E-Mail-Adresse oder bei einem Versandfehler bleiben immer im Rechnungsausgang. Der Versand braucht einen eingerichteten Postausgang (System → E-Mail).</p>
+<p class="hint">Rechnungen ohne E-Mail-Adresse oder bei einem Versandfehler bleiben immer im Rechnungsausgang. Der Versand braucht ein E-Mail-Konto mit dem Schalter Rechnungsversand (System → E-Mail-Konten).</p>
 <div class="row"><span class="sp"></span><button class="pri">Speichern</button></div></form>`
 : konfFormular(reiter)}`;
   },
@@ -462,14 +466,14 @@ const praxisFormular = () => {
     + gruppe('Bankverbindung', `${konfFeld('PRAXIS_IBAN', L.PRAXIS_IBAN)}${raster(200, ['PRAXIS_BIC', 'PRAXIS_BANK'])}`, 'Für die Zahlungsangaben und den Überweisungs-QR-Code.')
     + gruppe('Rechnungstext', konfFeld('PRAXIS_HINWEIS', L.PRAXIS_HINWEIS));
 };
-const konfFormular = (reiter) => !KONF ? '<p class="sub">Einstellungen werden geladen …</p>' : `<form class="card" id="konfform" style="max-width:720px">${reiter === 'praxis' ? praxisFormular() : [['praxis', 'Rechnungskopf und -fuß'], ['mail', 'Postausgang und Posteingang'], ['eingang', 'Rechnungspostfach und Gemini'], ['fints', 'Bankverbindung'], ['datev', 'DATEV-Export für die Steuerberatung']].filter(([g]) => g === reiter).map(([g, titel]) => `<h2 style="margin-top:0">${titel}</h2>${KONF.felder[g].map(([n, l, geheim]) => `<label for="k-${n}">${l}</label>${geheim
+const konfFormular = (reiter) => !KONF ? '<p class="sub">Einstellungen werden geladen …</p>' : `<form class="card" id="konfform" style="max-width:720px">${reiter === 'praxis' ? praxisFormular() : [['praxis', 'Rechnungskopf und -fuß'], ['mail', 'Postausgang und Posteingang'], ['fints', 'Bankverbindung'], ['datev', 'DATEV-Export für die Steuerberatung']].filter(([g]) => g === reiter).map(([g, titel]) => `<h2 style="margin-top:0">${titel}</h2>${KONF.felder[g].map(([n, l, geheim]) => `<label for="k-${n}">${l}</label>${geheim
       ? `<input id="k-${n}" name="${n}" type="password" autocomplete="new-password" placeholder="${KONF.werte[n].gesetzt ? 'gespeichert – leer lassen, um es zu behalten' : 'nicht gesetzt'}">`
-      : `<input id="k-${n}" name="${n}" value="${esc(KONF.werte[n])}"${KONF.vorgaben?.[n] ? ` placeholder="Vorschlag: ${KONF.vorgaben[n]}"` : ''}>`}`).join('')}${g === 'praxis' ? `<label for="k-logo">Logo im Rechnungskopf (PNG oder JPEG, bis ca. 500 KB)</label><div class="row">${KONF.logo ? `<img src="/api/konfiguration/logo?${S.logoV || 0}" alt="Logo" style="max-height:60px;max-width:180px">` : '<span class="sub">kein Logo – im Kopf steht der Praxisname</span>'}<span class="sp"></span><input id="k-logo" type="file" accept="image/png,image/jpeg" data-logo style="width:auto">${KONF.logo ? '<button type="button" data-logoweg>Entfernen</button>' : ''}</div>` : ''}${g === 'mail' ? '<div class="row" style="margin-top:10px"><button type="button" data-mailtest>Verbindung testen</button><span class="sub">erst speichern, dann testen</span></div>' : ''}${g === 'eingang' ? '<div class="row" style="margin-top:10px"><button type="button" data-postfachtest>Postfach-Verbindung testen</button><span class="sub">erst speichern, dann testen</span></div><p class="hint">Am besten eine eigene Adresse anlegen (z. B. rechnungen@…), an die Lieferanten ihre Rechnungen schicken. Ungelesene Mails mit PDF- oder Bildanhang erscheinen unter <a href="#eingang">Belege</a>. Den Gemini-API-Schlüssel (Google AI Studio) trägt man aus Sicherheitsgründen nur in der .env des Servers ein (GEMINI_API_KEY), nicht hier. Für die Praxis empfiehlt sich ein bezahlter Zugang, da Google Anfragen im kostenlosen Kontingent zur Verbesserung seiner Modelle verwenden darf.</p>' : ''}${g === 'datev' ? '<p class="hint">Leere Kontenfelder nehmen den Vorschlag des gewählten Kontenrahmens (nach dem Speichern aktualisiert). Die Vorschläge gehen von umsatzsteuerfreier Lerntherapie (§ 4 Nr. 21 UStG) aus – Kontenrahmen und Konten bitte mit der Steuerberatung abstimmen. Den Export gibt es unter <a href="#eingang">Belege</a> → EÜR-Übersicht.</p>' : ''}${g === 'fints' ? '<p class="hint">Den Abruf prüfst du auf der Seite <a href="#umsaetze">Umsätze</a> mit „Jetzt abrufen“. Bei der ersten Verbindung muss die Freigabe in der S-pushTAN-App bestätigt werden.</p>' : ''}`).join('')}
+      : `<input id="k-${n}" name="${n}" value="${esc(KONF.werte[n])}"${KONF.vorgaben?.[n] ? ` placeholder="Vorschlag: ${KONF.vorgaben[n]}"` : ''}>`}`).join('')}${g === 'praxis' ? `<label for="k-logo">Logo im Rechnungskopf (PNG oder JPEG, bis ca. 500 KB)</label><div class="row">${KONF.logo ? `<img src="/api/konfiguration/logo?${S.logoV || 0}" alt="Logo" style="max-height:60px;max-width:180px">` : '<span class="sub">kein Logo – im Kopf steht der Praxisname</span>'}<span class="sp"></span><input id="k-logo" type="file" accept="image/png,image/jpeg" data-logo style="width:auto">${KONF.logo ? '<button type="button" data-logoweg>Entfernen</button>' : ''}</div>` : ''}${g === 'mail' ? '<div class="row" style="margin-top:10px"><button type="button" data-mailtest>Verbindung testen</button><span class="sub">erst speichern, dann testen</span></div>' : ''}${g === 'datev' ? '<p class="hint">Leere Kontenfelder nehmen den Vorschlag des gewählten Kontenrahmens (nach dem Speichern aktualisiert). Die Vorschläge gehen von umsatzsteuerfreier Lerntherapie (§ 4 Nr. 21 UStG) aus – Kontenrahmen und Konten bitte mit der Steuerberatung abstimmen. Den Export gibt es unter <a href="#eingang">Belege</a> → EÜR-Übersicht.</p>' : ''}${g === 'fints' ? '<p class="hint">Den Abruf prüfst du auf der Seite <a href="#umsaetze">Umsätze</a> mit „Jetzt abrufen“. Bei der ersten Verbindung muss die Freigabe in der S-pushTAN-App bestätigt werden.</p>' : ''}`).join('')}
 ${['praxis', 'datev'].includes(reiter) ? '' : KONF.verschluesselung ? '<p class="hint">Passwörter und PIN werden verschlüsselt gespeichert und nie wieder angezeigt.</p>' : '<p class="hint"><b>Passwörter können noch nicht gespeichert werden:</b> GEHEIM_SCHLUESSEL in der .env des Servers setzen.</p>'}
 <div class="row"><span class="sp"></span><button class="pri">Einstellungen speichern</button></div></form>`;
 
 // ---------- Rahmen ----------
-const NAV = [['uebersicht', 'Übersicht'], ['kalender', 'Kalender'], ['klienten', 'Klienten'], ['rechnungen', 'Rechnungen'], ['eingang', 'Belege'], ['umsaetze', 'Umsätze'], ['einstellungen', 'Einstellungen'], ['system', 'System']];
+const NAV = [['uebersicht', 'Übersicht'], ['kalender', 'Kalender'], ['klienten', 'Klienten'], ['rechnungen', 'Rechnungen'], ['eingang', 'Belege'], ['umsaetze', 'Umsätze'], ['post', 'Post'], ['einstellungen', 'Einstellungen'], ['system', 'System']];
 const nav = document.getElementById('nav'), main = document.getElementById('main'), pop = document.getElementById('pop'), dlg = document.getElementById('dlg');
 
 function ansicht() {
@@ -510,6 +514,7 @@ function popup(text, { ja, nein, gefahr } = {}) {
 }
 const hinweis = (text) => popup(text);
 const frage = (text, ja = 'Ja', gefahr = true) => popup(text, { ja, nein: 'Abbrechen', gefahr });
+const POST = erstellePost({ api, esc, render: () => render(), hinweis, frage });
 
 // ---------- Dialoge ----------
 function statusDialog(id) {
@@ -620,7 +625,7 @@ function materialDialog(id) {
 
 async function mailDialog(pfad) {
   const e = await api(pfad + '/versand');
-  dlg.innerHTML = `<h2>Per E-Mail senden</h2>${e.eingerichtet ? '' : '<p class="hint"><b>Noch nicht eingerichtet:</b> SMTP-Zugang (SMTP_HOST usw.) in der .env eintragen.</p>'}<form id="mform" data-pfad="${esc(pfad)}">
+  dlg.innerHTML = `<h2>Per E-Mail senden</h2>${e.eingerichtet ? '' : '<p class="hint"><b>Noch nicht eingerichtet:</b> unter System → E-Mail-Konten ein Konto für den Rechnungsversand markieren.</p>'}<form id="mform" data-pfad="${esc(pfad)}">
 <label for="m-an">An</label><input id="m-an" type="email" required value="${esc(e.an)}" placeholder="E-Mail der Erziehungsberechtigten">
 <label for="m-b">Betreff</label><input id="m-b" required value="${esc(e.betreff)}">
 <label for="m-t">Text</label><textarea id="m-t" rows="10" required>${esc(e.text)}</textarea>
@@ -924,6 +929,7 @@ addEventListener('hashchange', async () => {
   if (location.hash === '#umsaetze') { await ladeUmsatzStatus(); await ladeUmsaetze(); }
   if (location.hash === '#rechnungen') await ladeVorschau();
   if (location.hash === '#eingang') { await ladeEingang().catch((x) => { S.fehler = x.message; }); eingangBeobachten(); }
+  if (location.hash === '#post') POST.laden();
   if (['#einstellungen', '#system'].includes(location.hash)) { render(); try { KONF = await api('/konfiguration'); } catch (x) { S.fehler = x.message; } }
   render();
 });
@@ -940,6 +946,7 @@ addEventListener('keydown', (e) => {
   if (location.hash === '#umsaetze') await ladeUmsaetze();
   if (location.hash === '#eingang') { await ladeEingang().catch((x) => { S.fehler = x.message; }); eingangBeobachten(); }
   await ladeVorschau();
+  if (location.hash === '#post') POST.laden();
   if (['#einstellungen', '#system'].includes(location.hash)) { try { KONF = await api('/konfiguration'); } catch (x) { S.fehler = x.message; } }
   render();
 })();

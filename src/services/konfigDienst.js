@@ -10,16 +10,8 @@ export const FELDER = {
     ['PRAXIS_IBAN', 'IBAN'], ['PRAXIS_BIC', 'BIC'], ['PRAXIS_BANK', 'Bank'], ['PRAXIS_STEUERNR', 'Steuernummer'],
     ['PRAXIS_HINWEIS', 'Hinweis auf der Rechnung'],
   ],
-  mail: [
-    ['SMTP_HOST', 'Postausgangsserver (SMTP)'], ['SMTP_PORT', 'SMTP-Port (465 = SSL, 587 = STARTTLS)'], ['SMTP_USER', 'Benutzername'],
-    ['SMTP_PASS', 'Passwort', true], ['MAIL_ABSENDER', 'Absender'], ['MAIL_BCC', 'Kopie an (BCC, optional)'],
-    ['IMAP_HOST', 'Posteingangsserver (IMAP)'], ['IMAP_PORT', 'IMAP-Port'], ['IMAP_USER', 'IMAP-Benutzername'], ['IMAP_PASS', 'IMAP-Passwort', true],
-  ],
-  eingang: [
-    ['RECHNUNG_IMAP_HOST', 'Posteingangsserver (IMAP) des Rechnungspostfachs'], ['RECHNUNG_IMAP_PORT', 'IMAP-Port (993 = SSL)'],
-    ['RECHNUNG_IMAP_USER', 'Benutzername'], ['RECHNUNG_IMAP_PASS', 'Passwort', true], ['RECHNUNG_IMAP_ORDNER', 'Ordner (Standard: INBOX)'],
-    ['GEMINI_MODELL', 'Gemini-Modell (Standard: gemini-3.6-flash)'],
-  ],
+  // Mail-Zugänge (SMTP/IMAP, Rechnungspostfach) stehen in den E-Mail-Konten (mailkonten, postDienst);
+  // Gemini (GEMINI_API_KEY, GEMINI_MODELL) nur in der .env
   fints: [
     ['FINTS_URL', 'FinTS-Adresse der Bank'], ['FINTS_BLZ', 'Bankleitzahl'], ['FINTS_BENUTZER', 'Anmeldename / Legitimations-ID'],
     ['FINTS_KUNDEN_ID', 'Kunden-ID (falls abweichend)'], ['FINTS_PIN', 'PIN', true], ['FINTS_KONTO', 'Konto (IBAN, falls mehrere)'],
@@ -34,7 +26,7 @@ const ALLE = Object.values(FELDER).flat();
 const GEHEIM = new Set(ALLE.filter(([, , g]) => g).map(([k]) => k));
 const ERLAUBT = new Set(ALLE.map(([k]) => k));
 
-function schluessel(env) {
+export function schluessel(env) {
   const s = env.GEHEIM_SCHLUESSEL || env.JWT_SECRET;
   if (!s || s === 'bitte-aendern') return null;
   return crypto.scryptSync(s, 'lerntherapie-konfiguration', 32);
