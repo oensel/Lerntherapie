@@ -16,6 +16,9 @@ export function naechsterZeitpunkt(uhrzeiten, jetzt = new Date()) {
   return kandidaten.sort((a, b) => a - b)[0];
 }
 
+// Schalter für automatische Abläufe (FINTS_ZEITPLAN, RECHNUNG_ZEITPLAN, EINGANG_ZEITPLAN): nur 'aus' schaltet ab
+export const zeitplanAn = (wert) => String(wert ?? '').trim().toLowerCase() !== 'aus';
+
 // Gültige Uhrzeiten aus einem Text wie '08:00, 16:00'; ungültige fallen weg, leer = `standard`
 export function uhrzeitenAus(text, standard) {
   const z = String(text ?? '').split(',').map((s) => s.trim()).filter((s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(s));

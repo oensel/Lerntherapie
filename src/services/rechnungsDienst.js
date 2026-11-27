@@ -1,5 +1,5 @@
 import { LAUFTAG, mahnEinstellungen, naechsteMahnstufe, neueMahnung, BERECHNET, monatsGrenzen, positionen, saetze, naechsteNummer, empfaengerText, passendeRechnung, vormonat, tagStr } from './rechnungsLogik.js';
-import { starteTagesplan, uhrzeitenAus } from './zeitplan.js';
+import { starteTagesplan, uhrzeitenAus, zeitplanAn } from './zeitplan.js';
 
 const ZAHLUNGSZIEL_TAGE = 14;
 
@@ -122,7 +122,7 @@ export function erstelleRechnungsDienst(knex, { env = process.env, werte = async
   // Abgleich nach jedem FinTS-Abruf.
   function starteZeitplan({ nachLauf } = {}) {
     return starteTagesplan('Rechnungslauf', async () => uhrzeitenAus((await werte()).RECHNUNG_LAUFZEIT, ['06:00']), async () => {
-      if (new Date().getDate() !== LAUFTAG) return;
+      if (new Date().getDate() !== LAUFTAG || !zeitplanAn((await werte()).RECHNUNG_ZEITPLAN)) return;
       try {
         const erstellt = await lauf(vormonat());
         if (nachLauf) await nachLauf(erstellt);

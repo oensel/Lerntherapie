@@ -246,7 +246,7 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     knex('eingangsrechnungen').whereIn('verarbeitung', ['wartet', 'laeuft']).pluck('id').then((ids) => ids.forEach(einreihen)).catch(() => {});
     const lauf = async () => {
       const env = await werte();
-      if (!env.RECHNUNG_IMAP_HOST) return;
+      if (!env.RECHNUNG_IMAP_HOST || String(env.EINGANG_ZEITPLAN ?? '').trim().toLowerCase() === 'aus') return;
       try { const { neu } = await postfach(); if (neu) console.log(`Rechnungspostfach: ${neu} neue Belege`); } catch (e) { console.error('Rechnungspostfach:', e.message); }
     };
     const t = setInterval(lauf, 15 * 60 * 1000); t.unref();

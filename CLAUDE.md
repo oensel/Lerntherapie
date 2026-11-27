@@ -10,7 +10,7 @@ Praxisverwaltung für eine Lerntherapie-Praxis: Klienten, Termine und Kalender (
 - Oberfläche: „Einstellungen“ = Beträge, Terminarten, Praxis & Rechnung; „System“ = E-Mail-Konten, FinTS
 - Terminstatus: geplant | stattgefunden | abgesagt (≥ 24 h, kostenfrei) | ausgefallen | unentschuldigt (beide berechnet)
 - Klient → mehrere Therapien (`therapien`), jede mit einem Zahler (`zahler`: meist Eltern/Elternteil, auch Jugendamt; Name, Anschrift, E-Mail) und eigenen Beträgen je Status (NULL = Standard aus `einstellungen`, 0 = nicht berechnen). Termine tragen `therapie_id`; Rechnungen je Therapie und Monat an deren Zahler
-- Einstellungen Praxis/FinTS/DATEV in der Anwendung (`konfiguration`, `src/services/konfigDienst.js`): überschreiben die `.env`, Passwörter/PIN AES-GCM-verschlüsselt mit `GEHEIM_SCHLUESSEL`, werden nie zurückgegeben; Dienste lesen sie bei jeder Verwendung neu. Auch Rechnungslauf-Uhrzeit, FinTS-Abrufzeiten und Mahnwesen (`RECHNUNG_LAUFZEIT`, `FINTS_ABRUFZEITEN`, `MAHN_*`, Gebühren in Cent) stehen dort; Zeitpläne lesen die Uhrzeiten spätestens alle 15 min neu (`starteTagesplan` mit Funktion). In die `.env` gehören nur noch Server-Dinge: DB, `GEHEIM_SCHLUESSEL`, `GEMINI_*`, `TZ`, `*_ZEITPLAN=aus`
+- Einstellungen Praxis/FinTS/DATEV in der Anwendung (`konfiguration`, `src/services/konfigDienst.js`): überschreiben die `.env`, Passwörter/PIN AES-GCM-verschlüsselt mit `GEHEIM_SCHLUESSEL`, werden nie zurückgegeben; Dienste lesen sie bei jeder Verwendung neu. Auch Rechnungslauf-Uhrzeit, FinTS-Abrufzeiten und Mahnwesen (`RECHNUNG_LAUFZEIT`, `FINTS_ABRUFZEITEN`, `MAHN_*`, Gebühren in Cent) stehen dort; Zeitpläne lesen die Uhrzeiten spätestens alle 15 min neu (`starteTagesplan` mit Funktion). Die Schalter der automatischen Abläufe (`RECHNUNG_ZEITPLAN`, `FINTS_ZEITPLAN`, `EINGANG_ZEITPLAN`: an | aus, leer = an) ebenso; die Zeitpläne laufen immer und prüfen den Schalter bei jedem Lauf. In die `.env` gehören nur noch Server-Dinge: DB, `GEHEIM_SCHLUESSEL`, `GEMINI_*`, `TZ`
 - Routen als Factories mit Knex-DI: `src/routes/*Routes.js` exportiert `getXRoutes(knex)`, gemountet in `src/app.js`
 - Kontoumsätze: `lib-fints`, Abruf täglich 08:00/16:00 (`src/services/fintsAbruf.js`, `zeitplan.js`, `umsatzDienst.js`); neue Umsätze = `umsaetze.gesehen=false` → Zähler in der Navigation. Ersteinrichtung mit `npm run fints:test` (schreibt `data/fints-bankinfo.json`, der erste Abruf übernimmt sie in `fints_zustand`)
 - Rechnungen: `src/services/rechnungsDienst.js` (Vorschau, Lauf am 3. (`LAUFTAG`) 06:00 für den Vormonat, Storno, Zahlungsabgleich nach jedem FinTS-Abruf über Rechnungsnummer im Verwendungszweck), Logik in `rechnungsLogik.js`, PDF mit `pdf-lib` (`rechnungPdf.js`, Praxisdaten aus `PRAXIS_*` in der `.env`). Positionen sind eingefroren, abgerechnete Termine tragen `rechnung_id`; Nummern `JJJJ-MM-NNN`
@@ -31,7 +31,7 @@ Praxisverwaltung für eine Lerntherapie-Praxis: Klienten, Termine und Kalender (
 ## Commands
 - `npm run pg:start` — lokales PostgreSQL (Daten in `data/pg-lokal`, Port aus `DB_PORT` in `.env`)
 - `npm run migrate` — Migrationen (`migrations/`, `knexfile.cjs`)
-- `npm run dev` — Server mit Watch, Port 3000 (`FINTS_ZEITPLAN=aus` in der `.env` für die Entwicklung)
+- `npm run dev` — Server mit Watch, Port 3000 (automatische Abläufe in der Entwicklung unter Einstellungen → Rechnungslauf abschalten)
 - `npm run demo:daten` — Beispiel-Klienten und Termine um die aktuelle Woche (nur bei leerer Datenbank)
 - `docker compose up -d --build` — Produktion (App + DB, migriert automatisch)
 

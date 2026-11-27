@@ -82,13 +82,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const konfig = erstelleKonfigDienst(knex);
   const rechnungsDienst = erstelleRechnungsDienst(knex, { werte: konfig.wirksam });
   const umsatzDienst = erstelleUmsatzDienst(knex, { werte: konfig.wirksam, nachAbruf: rechnungsDienst.abgleichen });
-  if (process.env.FINTS_ZEITPLAN !== 'aus') umsatzDienst.starteZeitplan();
+  umsatzDienst.starteZeitplan(); // Schalter FINTS_ZEITPLAN wird bei jedem Lauf gelesen
   const postDienst = erstellePostDienst(knex, { werte: konfig.wirksam });
   const werte = postDienst.werte;
   const mailDienst = erstelleMailDienst(knex, { werte });
   const rechnungsVersand = erstelleRechnungsVersand(knex, mailDienst, { werte });
-  if (process.env.RECHNUNG_ZEITPLAN !== 'aus') rechnungsDienst.starteZeitplan({ nachLauf: rechnungsVersand.nachLauf });
+  rechnungsDienst.starteZeitplan({ nachLauf: rechnungsVersand.nachLauf }); // Schalter RECHNUNG_ZEITPLAN
   const eingangDienst = erstelleEingangDienst(knex, { werte });
-  if (process.env.EINGANG_ZEITPLAN !== 'aus') eingangDienst.starteZeitplan();
+  eingangDienst.starteZeitplan(); // Schalter EINGANG_ZEITPLAN
   erstelleApp(knex, { konfig, postDienst, werte, umsatzDienst, rechnungsDienst, eingangDienst, mailDienst, rechnungsVersand }).listen(PORT, () => console.log(`Lerntherapie-Manager auf http://localhost:${PORT}`));
 }
