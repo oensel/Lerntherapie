@@ -10,11 +10,12 @@ export function erstelleDatevDienst(knex, { werte }) {
       .where('r.status', 'bezahlt').whereRaw('extract(year from r.bezahlt_am) = ?', [jahr])
       .select('r.id', 'r.nummer', 'r.klient_name', 'r.leistungsmonat', 'r.bezahlt_am', 'r.betrag_cent', 'u.betrag_cent as gezahlt_cent');
     const pos = rechnungen.length ? await knex('rechnungspositionen as p').leftJoin('termine as t', 't.id', 'p.termin_id')
-      .whereIn('p.rechnung_id', rechnungen.map((r) => r.id)).select('p.rechnung_id', 'p.betrag_cent', 't.status') : [];
+      .leftJoin('kategorien as k', 'k.id', 'p.kategorie_id')
+      .whereIn('p.rechnung_id', rechnungen.map((r) => r.id)).select('p.rechnung_id', 'p.betrag_cent', 't.status', 'k.schluessel') : [];
     const einnahmen = rechnungen.map((r) => ({
       datum: iso(r.bezahlt_am), nummer: r.nummer, text: `${r.klient_name} ${r.leistungsmonat.slice(5)}/${r.leistungsmonat.slice(0, 4)}`,
       gezahlt_cent: r.gezahlt_cent > 0 ? r.gezahlt_cent : r.betrag_cent,
-      positionen: pos.filter((p) => p.rechnung_id === r.id).map((p) => ({ betrag_cent: p.betrag_cent, art: ['ausgefallen', 'unentschuldigt'].includes(p.status) ? 'ausfall' : 'honorar' })),
+      positionen: pos.filter((p) => p.rechnung_id === r.id).map((p) => ({ betrag_cent: p.betrag_cent, art: (p.schluessel ? p.schluessel === 'ausfall' : ['ausgefallen', 'unentschuldigt'].includes(p.status)) ? 'ausfall' : 'honorar' })),
     }));
 
     const datum = knex.raw('coalesce(e.bezahlt_am, e.rechnungsdatum, e.empfangen_am::date)');
@@ -22,11 +23,12 @@ export function erstelleDatevDienst(knex, { werte }) {
       .select('e.id', 'e.lieferant', 'e.rechnungsnummer', 'e.beschreibung', 'e.brutto_cent', 'e.bezahlt_am', { datum });
     const posten = belege.length ? await knex('eingangsrechnung_posten').whereIn('rechnung_id', belege.map((b) => b.id)).orderBy(['rechnung_id', 'pos']) : [];
     const hinweise = [];
+    const sonstigeId = (await knex('kategorien').where({ schluessel: 'sonstige' }).first('id'))?.id;
     const ausgaben = belege.map((b) => {
       let p = posten.filter((x) => x.rechnung_id === b.id);
       if (!p.length) {
         hinweise.push(`Beleg ${b.lieferant || b.id} ohne Posten – als „Sonstige Ausgaben“ gebucht`);
-        p = [{ beschreibung: b.beschreibung || 'Beleg', betrag_cent: b.brutto_cent || 0, kategorie: 'Sonstige Ausgaben' }];
+        p = [{ beschreibung: b.beschreibung || 'Beleg', betrag_cent: b.brutto_cent || 0, kategorie_id: sonstigeId }];
       }
       if (!b.bezahlt_am) hinweise.push(`Beleg ${b.lieferant || b.id} ohne Zahlungsdatum – nach Rechnungsdatum gebucht`);
       return { datum: iso(b.datum), beleg: b.rechnungsnummer || `ER-${b.id}`, lieferant: b.lieferant || 'Unbekannt', posten: p };
@@ -37,10 +39,13 @@ export function erstelleDatevDienst(knex, { werte }) {
   /** Vorschau (Summen, Hinweise) und Datei. */
   async function exportieren(jahr) {
     const w = await werte();
-    const kt = konten(w);
+    const skr = String(w.DATEV_KONTENRAHMEN || '03').trim(); // ohne Angabe wie bisher SKR03
+    if (skr === 'frei') return { jahr, frei: true }; // Freiberufler: nur EÜR nach Kategorien, keine Konten
+    const kt = konten(await knex('kategorien').select('*'), skr);
     const { einnahmen, ausgaben, hinweise } = await daten(jahr);
+    if (kt.fehlend.length) hinweise.unshift(`Ohne Konto im SKR${kt.skr}: ${kt.fehlend.join(', ')} (Einstellungen → Kategorien & DATEV)`);
     const bs = buchungen({ einnahmen, ausgaben }, kt);
-    if (!w.DATEV_BERATER || !w.DATEV_MANDANT) hinweise.unshift('Berater- und Mandantennummer fehlen (Einstellungen → DATEV) – beim Steuerbüro erfragen');
+    if (!w.DATEV_BERATER || !w.DATEV_MANDANT) hinweise.unshift('Berater- und Mandantennummer fehlen (Einstellungen → Kategorien & DATEV) – beim Steuerbüro erfragen');
     const csv = datevCsv({ jahr, buchungen: bs, berater: w.DATEV_BERATER, mandant: w.DATEV_MANDANT, skr: kt.skr });
     const summe = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
     return {

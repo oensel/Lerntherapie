@@ -1,7 +1,7 @@
 // Rechnungseingang (Vorbild Dojo Pro): eigenes IMAP-Postfach für eingehende Rechnungen abrufen, Belege als „neu“ ablegen,
 // nach dem Markieren als Eingangsrechnung mit Gemini auslesen und die Posten auf EÜR-Kategorien verteilen.
 // Zugangsdaten kommen bei jeder Verwendung aus `werte()` (konfigDienst): RECHNUNG_IMAP_*, GEMINI_MODELL; GEMINI_API_KEY nur aus der .env (process.env).
-import { anfrageText, istBeleg, kopfAusKi, postenAusKi, schema, schemaPruefen, SYSTEMANWEISUNG, KATEGORIE_NAMEN } from './eingangLogik.js';
+import { anfrageText, istBeleg, kopfAusKi, postenAusKi, schema, schemaPruefen, SYSTEMANWEISUNG } from './eingangLogik.js';
 
 const GEMINI_ZEITLIMIT_MS = 60_000;
 
@@ -108,6 +108,8 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     return warteschlange;
   }
 
+  const ausgabeKategorien = () => knex('kategorien').where({ art: 'ausgabe', aktiv: true }).orderBy(['sortierung', 'id']).select('id', 'schluessel', 'name', 'beschreibung');
+
   /** Beleg mit Gemini auslesen; Kopfdaten setzen und Posten neu verteilen (von Hand geänderte Posten bleiben). */
   async function auslesen(id) {
     const r = await knex('eingangsrechnungen').where({ id }).first();
@@ -120,8 +122,9 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     }
     await knex('eingangsrechnungen').where({ id }).update({ verarbeitung: 'laeuft' });
     const modell = env.GEMINI_MODELL || 'gemini-3.6-flash';
-    const sch = schema();
-    const parts = [{ text: anfrageText({ absender: r.mail_absender, betreff: r.mail_betreff }) }];
+    const kategorien = await ausgabeKategorien();
+    const sch = schema(kategorien.map((k) => k.name));
+    const parts = [{ text: anfrageText({ absender: r.mail_absender, betreff: r.mail_betreff, kategorien }) }];
     if (r.datei) parts.push({ inlineData: { mimeType: r.mime || 'application/pdf', data: Buffer.from(r.datei).toString('base64') } });
     const config = { systemInstruction: SYSTEMANWEISUNG, temperature: 0, responseMimeType: 'application/json', responseJsonSchema: sch, thinkingConfig: /gemini-3/.test(modell) ? { thinkingLevel: 'MINIMAL' } : { thinkingBudget: 0 } };
     let ki = null; let fehler = null;
@@ -141,7 +144,7 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
       const vonHand = await trx('eingangsrechnung_posten').where({ rechnung_id: id, von_hand: true }).first('id');
       if (!vonHand) {
         await trx('eingangsrechnung_posten').where({ rechnung_id: id }).del();
-        const posten = postenAusKi(ki, kopf.brutto_cent);
+        const posten = postenAusKi(ki, kopf.brutto_cent, kategorien);
         if (posten.length) await trx('eingangsrechnung_posten').insert(posten.map((p, i) => ({ ...p, rechnung_id: id, pos: i })));
       }
       // Kopfdaten nur füllen, wo noch nichts steht (von Hand Eingetragenes bleibt)
@@ -154,7 +157,7 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     const q = knex('eingangsrechnungen as e')
       .select('e.id', 'e.status', 'e.verarbeitung', 'e.verarbeitung_hinweis', 'e.quelle', 'e.mail_absender', 'e.mail_betreff', 'e.empfangen_am', 'e.dateiname',
         'e.lieferant', 'e.rechnungsnummer', 'e.rechnungsdatum', 'e.faellig_am', 'e.bezahlt_am', 'e.brutto_cent', 'e.beschreibung')
-      .select(knex.raw("coalesce((select json_agg(json_build_object('kategorie', p.kategorie, 'betrag_cent', p.betrag_cent)) from eingangsrechnung_posten p where p.rechnung_id = e.id), '[]') as kategorien"))
+      .select(knex.raw("coalesce((select json_agg(json_build_object('kategorie', k.name, 'betrag_cent', p.betrag_cent)) from eingangsrechnung_posten p join kategorien k on k.id = p.kategorie_id where p.rechnung_id = e.id), '[]') as kategorien"))
       .orderBy('e.empfangen_am', 'desc').orderBy('e.id', 'desc');
     if (status) q.whereIn('e.status', [].concat(status));
     return q;
@@ -164,7 +167,8 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     const r = await knex('eingangsrechnungen').where({ id }).first();
     if (!r) return null;
     delete r.datei;
-    r.posten = await knex('eingangsrechnung_posten').where({ rechnung_id: id }).orderBy('pos').orderBy('id');
+    r.posten = await knex('eingangsrechnung_posten as p').join('kategorien as k', 'k.id', 'p.kategorie_id').where({ 'p.rechnung_id': id })
+      .select('p.*', 'k.name as kategorie').orderBy('p.pos').orderBy('p.id');
     return r;
   }
 
@@ -186,10 +190,11 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
   /** Posten von Hand setzen (ersetzt alle); Summe muss nicht zum Bruttobetrag passen, die Oberfläche zeigt die Differenz. */
   async function postenSetzen(id, posten) {
     if (!Array.isArray(posten)) throw Object.assign(new Error('Posten fehlen'), { status: 400, expose: true });
+    const erlaubt = new Set(await knex('kategorien').where({ art: 'ausgabe' }).pluck('id'));
     const zeilen = posten.map((p, i) => {
-      if (!KATEGORIE_NAMEN.includes(p.kategorie)) throw Object.assign(new Error(`Unbekannte Kategorie ${p.kategorie}`), { status: 400, expose: true });
+      if (!erlaubt.has(Number(p.kategorie_id))) throw Object.assign(new Error(`Unbekannte Kategorie ${p.kategorie_id}`), { status: 400, expose: true });
       if (!Number.isInteger(p.betrag_cent)) throw Object.assign(new Error('Betrag fehlt'), { status: 400, expose: true });
-      return { rechnung_id: id, pos: i, beschreibung: String(p.beschreibung || 'Position').slice(0, 250), menge: Number.isInteger(p.menge) && p.menge > 0 ? p.menge : 1, betrag_cent: p.betrag_cent, kategorie: p.kategorie, von_hand: true };
+      return { rechnung_id: id, pos: i, beschreibung: String(p.beschreibung || 'Position').slice(0, 250), menge: Number.isInteger(p.menge) && p.menge > 0 ? p.menge : 1, betrag_cent: p.betrag_cent, kategorie_id: Number(p.kategorie_id), von_hand: true };
     });
     await knex.transaction(async (trx) => {
       await trx('eingangsrechnung_posten').where({ rechnung_id: id }).del();
@@ -214,18 +219,19 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     const datum = knex.raw('coalesce(e.bezahlt_am, e.rechnungsdatum, e.empfangen_am::date)');
     const zeilen = await knex('eingangsrechnung_posten as p').join('eingangsrechnungen as e', 'e.id', 'p.rechnung_id')
       .whereIn('e.status', ['eingang', 'bezahlt']).whereRaw('extract(year from ?) = ?', [datum, jahr])
-      .groupBy('p.kategorie').select('p.kategorie').sum({ summe_cent: 'p.betrag_cent' }).count({ anzahl: '*' });
+      .groupBy('p.kategorie_id').select('p.kategorie_id').sum({ summe_cent: 'p.betrag_cent' }).count({ anzahl: '*' });
     const ohne = await knex('eingangsrechnungen as e').whereIn('e.status', ['eingang', 'bezahlt']).whereRaw('extract(year from ?) = ?', [datum, jahr])
       .whereNotExists(knex('eingangsrechnung_posten as p').whereRaw('p.rechnung_id = e.id')).count({ n: '*' }).first();
-    const summe = Object.fromEntries(zeilen.map((z) => [z.kategorie, { summe_cent: Number(z.summe_cent), anzahl: Number(z.anzahl) }]));
+    const summe = Object.fromEntries(zeilen.map((z) => [z.kategorie_id, { summe_cent: Number(z.summe_cent), anzahl: Number(z.anzahl) }]));
     // Einzelposten je Kategorie für die Aufschlüsselung: Verkäufer, Datum, Anzahl, Betrag
     const einzeln = await knex('eingangsrechnung_posten as p').join('eingangsrechnungen as e', 'e.id', 'p.rechnung_id')
       .whereIn('e.status', ['eingang', 'bezahlt']).whereRaw('extract(year from ?) = ?', [datum, jahr])
-      .select('p.id', 'p.kategorie', 'p.beschreibung', 'p.menge', 'p.betrag_cent', 'e.id as rechnung_id', 'e.lieferant', 'e.mail_absender', 'e.rechnungsnummer', 'e.status', 'e.rechnungsdatum', 'e.bezahlt_am', { datum })
+      .select('p.id', 'p.kategorie_id', 'p.beschreibung', 'p.menge', 'p.betrag_cent', 'e.id as rechnung_id', 'e.lieferant', 'e.mail_absender', 'e.rechnungsnummer', 'e.status', 'e.rechnungsdatum', 'e.bezahlt_am', { datum })
       .orderBy([{ column: 'datum' }, { column: 'p.rechnung_id' }, { column: 'p.pos' }]);
     return {
       jahr, ohne_kategorie: Number(ohne.n), posten: einzeln,
-      kategorien: KATEGORIE_NAMEN.map((k) => ({ kategorie: k, summe_cent: summe[k]?.summe_cent ?? 0, anzahl: summe[k]?.anzahl ?? 0 })),
+      kategorien: (await knex('kategorien').where({ art: 'ausgabe' }).orderBy(['sortierung', 'id']).select('id', 'name'))
+        .map((k) => ({ id: k.id, kategorie: k.name, summe_cent: summe[k.id]?.summe_cent ?? 0, anzahl: summe[k.id]?.anzahl ?? 0 })),
       gesamt_cent: zeilen.reduce((a, z) => a + Number(z.summe_cent), 0),
     };
   }
@@ -250,5 +256,5 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
 
   const testen = async () => (io.postfachTest ?? postfachTesten)(await werte());
 
-  return { testen, postfach, mailsUebernehmen, hochladen, markieren, auslesen, liste, einzeln, datei, aendern, postenSetzen, neuAuslesen, euer, zaehler, starteZeitplan, warten: () => warteschlange };
+  return { ausgabeKategorien, testen, postfach, mailsUebernehmen, hochladen, markieren, auslesen, liste, einzeln, datei, aendern, postenSetzen, neuAuslesen, euer, zaehler, starteZeitplan, warten: () => warteschlange };
 }

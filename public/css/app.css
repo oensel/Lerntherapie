@@ -172,3 +172,6 @@ table.einzeilig td:last-child{width:1%}
 .pschalter input:checked{background:var(--main)}.pschalter input:checked::before{left:21px}
 .pschalter input:focus-visible{outline:2px solid var(--main);outline-offset:2px}
 #pkform:has([name=rechnungseingang]:not(:checked)) .pk-ordner{display:none}
+.kattab{width:100%}.kattab td{padding:4px 6px 4px 0}.kattab input{min-height:0;padding:5px 7px}.kattab td:nth-child(2) input{width:100%}
+.kattab .katgruppe th{padding-top:16px;text-align:left;font-size:14px}.kattab tr.inaktiv input:not([type=checkbox]){opacity:.5}
+.kattab .aktivspalte{background:var(--mainbg)}

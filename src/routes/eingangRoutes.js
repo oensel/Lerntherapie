@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import { KATEGORIEN } from '../services/eingangLogik.js';
 
 // Rechnungseingang: Postfach, Markieren als Eingangsrechnung, Posten/Kategorien, EÜR-Übersicht
 export function getEingangRoutes(dienst) {
@@ -7,7 +6,7 @@ export function getEingangRoutes(dienst) {
   const id = (req) => Number(req.params.id);
 
   r.get('/', async (req, res) => res.json(await dienst.liste({ status: req.query.status ? String(req.query.status).split(',') : undefined })));
-  r.get('/kategorien', (_req, res) => res.json(KATEGORIEN.map(([name, beschreibung]) => ({ name, beschreibung }))));
+  r.get('/kategorien', async (_req, res) => res.json(await dienst.ausgabeKategorien()));
   r.get('/zaehler', async (_req, res) => res.json({ neu: await dienst.zaehler() }));
   r.get('/euer', async (req, res) => res.json(await dienst.euer(Number(req.query.jahr) || new Date().getFullYear())));
   r.post('/abruf', async (_req, res) => {

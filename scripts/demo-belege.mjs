@@ -11,7 +11,7 @@ if (vorhanden) { console.log(`Es gibt schon ${vorhanden} Belege – nichts angel
 const tag = (d) => { const t = new Date(); t.setDate(t.getDate() + d); return t.toISOString().slice(0, 10); };
 const euro = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
 
-// [status, tage zurück, lieferant, absender, nr, beschreibung, posten [beschreibung, cent, kategorie], bezahlt]
+// [status, tage zurück, lieferant, absender, nr, beschreibung, posten [beschreibung, cent, Kategorie-Name aus `kategorien`], bezahlt]
 const BELEGE = [
   ['neu', -1, 'Thalia Bücher GmbH', 'rechnung@thalia.de', 'TH-884213', 'Fachbücher Legasthenie',
     [['Handbuch Legasthenie', 3800, 'Fachliteratur'], ['Rechenschwäche verstehen', 2490, 'Fachliteratur'], ['Versand', 0, 'Porto']]],
@@ -46,6 +46,7 @@ async function pdf(lieferant, nr, datum, posten, summe) {
   return Buffer.from(await doc.save());
 }
 
+const katId = Object.fromEntries((await knex('kategorien').where({ art: 'ausgabe' }).select('id', 'name')).map((k) => [k.name, k.id]));
 for (const [status, d, lieferant, absender, nr, beschreibung, posten] of BELEGE) {
   const summe = posten.reduce((a, p) => a + p[1], 0);
   const datum = tag(d);
@@ -55,7 +56,7 @@ for (const [status, d, lieferant, absender, nr, beschreibung, posten] of BELEGE)
     lieferant, rechnungsnummer: nr, rechnungsdatum: datum, faellig_am: tag(d + 14), bezahlt_am: status === 'bezahlt' ? tag(d + 5) : null,
     brutto_cent: summe, ust_cent: Math.round(summe - summe / 1.19), beschreibung, ki_modell: 'demo',
   }).returning('id');
-  await knex('eingangsrechnung_posten').insert(posten.map(([b, c, k], i) => ({ rechnung_id: id, pos: i, beschreibung: b, betrag_cent: c, kategorie: k })));
+  await knex('eingangsrechnung_posten').insert(posten.map(([b, c, k], i) => ({ rechnung_id: id, pos: i, beschreibung: b, betrag_cent: c, kategorie_id: katId[k] ?? katId['Sonstige Ausgaben'] })));
 }
 console.log(`Angelegt: ${BELEGE.length} Belege (3 neu, 2 offen, 3 bezahlt).`);
 await knex.destroy();

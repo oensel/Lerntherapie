@@ -164,8 +164,8 @@ function eingangBeobachten() {
   if (!['wartet', 'laeuft'].includes(E.auswahl?.verarbeitung)) return;
   eingangTimer = setTimeout(async () => { if (location.hash !== '#eingang') return; await ladeEingang(); render(); eingangBeobachten(); }, 3000);
 }
-const katOptionen = (gew) => E.kat.map((k) => `<option value="${esc(k.name)}" title="${esc(k.beschreibung)}" ${k.name === gew ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
-const postenZeile = (p = { beschreibung: '', betrag_cent: 0, kategorie: 'Sonstige Ausgaben' }) => `<tr data-posten><td><input data-p="beschreibung" value="${esc(p.beschreibung)}" aria-label="Beschreibung"></td><td><input data-p="menge" type="number" min="1" step="1" value="${p.menge ?? 1}" aria-label="Anzahl" style="width:4.5em"></td><td><input data-p="betrag" type="number" step="0.01" value="${(p.betrag_cent / 100).toFixed(2)}" aria-label="Betrag" style="width:7em"></td><td><select data-p="kategorie" aria-label="Kategorie">${katOptionen(p.kategorie)}</select></td><td><button type="button" class="sm" data-postenweg title="Posten entfernen">✕</button></td></tr>`;
+const katOptionen = (gew) => E.kat.map((k) => `<option value="${k.id}" title="${esc(k.beschreibung || '')}" ${k.id === gew ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
+const postenZeile = (p = { beschreibung: '', betrag_cent: 0, kategorie_id: E.kat.find((k) => k.schluessel === 'sonstige')?.id }) => `<tr data-posten><td><input data-p="beschreibung" value="${esc(p.beschreibung)}" aria-label="Beschreibung"></td><td><input data-p="menge" type="number" min="1" step="1" value="${p.menge ?? 1}" aria-label="Anzahl" style="width:4.5em"></td><td><input data-p="betrag" type="number" step="0.01" value="${(p.betrag_cent / 100).toFixed(2)}" aria-label="Betrag" style="width:7em"></td><td><select data-p="kategorie" aria-label="Kategorie">${katOptionen(p.kategorie_id)}</select></td><td><button type="button" class="sm" data-postenweg title="Posten entfernen">✕</button></td></tr>`;
 
 // ---------- Umsätze (FinTS) ----------
 const U = { von: '', bis: '', monat: '', neu: 0, liste: [], status: {}, neuIds: new Set(), nur: '' };
@@ -388,7 +388,7 @@ ${R.filter !== 'erstellen' ? `<div class="row" style="margin:0 0 8px;flex-wrap:w
 
   einstellungen() {
     const reiter = ['terminarten', 'rechnungslauf', 'praxis', 'datev'].includes(V._etab) ? V._etab : 'terminarten';
-    const REITER = [['terminarten', 'Terminarten & Beträge'], ['rechnungslauf', 'Rechnungslauf'], ['praxis', 'Praxis & Rechnung'], ['datev', 'DATEV']];
+    const REITER = [['terminarten', 'Terminarten & Beträge'], ['rechnungslauf', 'Rechnungslauf'], ['praxis', 'Praxis & Rechnung'], ['datev', 'Kategorien & DATEV']];
     const jeStunde = (a) => eur(Math.round(a.preis_cent / a.dauer_min * 60) / 100);
     return `<h1>Einstellungen</h1>
 <div class="tabs">${REITER.map(([i, l]) => `<button data-etab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -399,7 +399,7 @@ ${reiter === 'terminarten' ? `<div class="card"><table class="stack einzeilig"><
 <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="checkbox" name="autoversand" ${EIN.autoversand ? 'checked' : ''} style="width:auto;min-height:0;margin-top:3px"><span><b>Rechnungen automatisch per E-Mail versenden</b><br><span class="sub" style="margin:0">Direkt nach dem Lauf geht jede Rechnung mit dem Standardtext an die E-Mail-Adresse des Zahlers. Ausgeschaltet bleiben sie im Rechnungsausgang, bis du sie geprüft und gesendet hast.</span></span></label>
 <p class="hint">Rechnungen ohne E-Mail-Adresse oder bei einem Versandfehler bleiben immer im Rechnungsausgang. Der Versand braucht ein E-Mail-Konto mit dem Schalter Rechnungsversand (System → E-Mail-Konten).</p>
 <div class="row"><span class="sp"></span><button class="pri">Speichern</button></div></form>`
-: konfFormular(reiter)}`;
+: reiter === 'datev' ? `${konfFormular(reiter)}${kategorienFormular()}` : konfFormular(reiter)}`;
   },
 
   eingang() {
@@ -409,13 +409,14 @@ ${reiter === 'terminarten' ? `<div class="card"><table class="stack einzeilig"><
     if (E.tab === 'euer') {
       const x = E.euer, jahre = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
       return `${kopf}<div class="card" style="max-width:960px"><div class="row"><h2 style="margin:0">Ausgaben nach Kategorie</h2><span class="sp"></span><select data-euerjahr style="width:auto">${jahre.map((j) => `<option ${j === E.jahr ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
-${!x ? '<p class="sub">Lädt …</p>' : `<table class="stack"><thead><tr><th>Kategorie</th><th class="n">Posten</th><th class="n">Summe</th></tr></thead><tbody>${x.kategorien.filter((k) => k.anzahl).map((k) => `<tr data-eurkat="${esc(k.kategorie)}" style="cursor:pointer" title="Einzelposten anzeigen"><td>${E.offen.has(k.kategorie) ? '▾' : '▸'} ${esc(k.kategorie)}</td><td class="n">${k.anzahl}</td><td class="n">${eur(k.summe_cent / 100)}</td></tr>${E.offen.has(k.kategorie) ? `<tr class="eurposten"><td colspan="3"><table><thead><tr><th>Datum</th><th>Verkäufer</th><th>Artikel</th><th class="n">Anzahl</th><th class="n">Preis</th></tr></thead><tbody>${(x.posten || []).filter((p) => p.kategorie === k.kategorie).map((p) => `<tr><td>${datum(p.datum)}${p.status === 'bezahlt' ? '' : ' <span class="sub">offen</span>'}</td><td>${esc(p.lieferant || p.mail_absender || '')}${p.rechnungsnummer ? `<br><span class="sub">Nr. ${esc(p.rechnungsnummer)}</span>` : ''}</td><td>${esc(p.beschreibung)}</td><td class="n">${p.menge}</td><td class="n">${eur(p.betrag_cent / 100)}${p.menge > 1 ? `<br><span class="sub">${eur(p.betrag_cent / p.menge / 100)} je Stück</span>` : ''}</td></tr>`).join('')}</tbody></table></td></tr>` : ''}`).join('') || '<tr><td colspan="3" class="sub">Keine Ausgaben in diesem Jahr.</td></tr>'}<tr><td><b>Summe Betriebsausgaben</b></td><td></td><td class="n"><b>${eur(x.gesamt_cent / 100)}</b></td></tr></tbody></table>
+${!x ? '<p class="sub">Lädt …</p>' : `<table class="stack"><thead><tr><th>Kategorie</th><th class="n">Posten</th><th class="n">Summe</th></tr></thead><tbody>${x.kategorien.filter((k) => k.anzahl).map((k) => `<tr data-eurkat="${k.id}" style="cursor:pointer" title="Einzelposten anzeigen"><td>${E.offen.has(k.id) ? '▾' : '▸'} ${esc(k.kategorie)}</td><td class="n">${k.anzahl}</td><td class="n">${eur(k.summe_cent / 100)}</td></tr>${E.offen.has(k.id) ? `<tr class="eurposten"><td colspan="3"><table><thead><tr><th>Datum</th><th>Verkäufer</th><th>Artikel</th><th class="n">Anzahl</th><th class="n">Preis</th></tr></thead><tbody>${(x.posten || []).filter((p) => p.kategorie_id === k.id).map((p) => `<tr><td>${datum(p.datum)}${p.status === 'bezahlt' ? '' : ' <span class="sub">offen</span>'}</td><td>${esc(p.lieferant || p.mail_absender || '')}${p.rechnungsnummer ? `<br><span class="sub">Nr. ${esc(p.rechnungsnummer)}</span>` : ''}</td><td>${esc(p.beschreibung)}</td><td class="n">${p.menge}</td><td class="n">${eur(p.betrag_cent / 100)}${p.menge > 1 ? `<br><span class="sub">${eur(p.betrag_cent / p.menge / 100)} je Stück</span>` : ''}</td></tr>`).join('')}</tbody></table></td></tr>` : ''}`).join('') || '<tr><td colspan="3" class="sub">Keine Ausgaben in diesem Jahr.</td></tr>'}<tr><td><b>Summe Betriebsausgaben</b></td><td></td><td class="n"><b>${eur(x.gesamt_cent / 100)}</b></td></tr></tbody></table>
 ${x.ohne_kategorie ? `<p class="hint"><b>${x.ohne_kategorie} Rechnung(en) ohne Posten</b> – bitte Kategorien zuordnen, sonst fehlen sie hier.</p>` : ''}
 <p class="hint">Zugeordnet nach Zahlungsdatum (Abflussprinzip, § 11 EStG); ohne Zahlungsdatum nach Rechnungsdatum. Beträge brutto, da die Praxis umsatzsteuerfrei arbeitet und keine Vorsteuer abzieht. Anschaffungen über 800 € netto werden abgeschrieben – bitte mit der Steuerberatung abstimmen.</p>`}</div>`
-+ (E.datev ? `<div class="card" style="max-width:960px;margin-top:14px"><div class="row"><h2 style="margin:0">DATEV-Export ${E.jahr}</h2><span class="sp"></span><a class="btn pri" href="/api/datev/${E.jahr}?datei" download>Buchungsstapel herunterladen</a></div>
++ (E.datev?.frei ? `<div class="card" style="max-width:960px;margin-top:14px"><h2 style="margin-top:0">DATEV-Export</h2><p class="sub">Kontenrahmen „Freiberufler“: Auswertung nur nach Kategorien, ohne Buchungskonten. Für den DATEV-Export SKR03 oder SKR04 wählen (<a href="#einstellungen">Einstellungen</a> → Kategorien &amp; DATEV).</p></div>` : '')
++ (E.datev && !E.datev.frei ? `<div class="card" style="max-width:960px;margin-top:14px"><div class="row"><h2 style="margin:0">DATEV-Export ${E.jahr}</h2><span class="sp"></span><a class="btn pri" href="/api/datev/${E.jahr}?datei" download>Buchungsstapel herunterladen</a></div>
 <p>${E.datev.anzahl} Buchungen · Einnahmen ${eur(E.datev.einnahmen_cent / 100)} · Ausgaben ${eur(E.datev.ausgaben_cent / 100)}</p>
 ${E.datev.hinweise.length ? `<ul class="hint">${E.datev.hinweise.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
-<p class="hint">Datei im DATEV-Format (Buchungsstapel) für die Steuerberatung: bezahlte Rechnungen nach Zahlungsdatum, aufgeteilt auf Honorare, Ausfallhonorare und Mahngebühren; Ausgaben wie oben. Belege (PDFs) sind nicht enthalten. Konten unter <a href="#einstellungen">Einstellungen</a> → DATEV.</p></div>` : '');
+<p class="hint">Datei im DATEV-Format (Buchungsstapel) für die Steuerberatung: bezahlte Rechnungen nach Zahlungsdatum, aufgeteilt auf Honorare, Ausfallhonorare und Mahngebühren; Ausgaben wie oben. Belege (PDFs) sind nicht enthalten. Konten unter <a href="#einstellungen">Einstellungen</a> → Kategorien &amp; DATEV.</p></div>` : '');
     }
     const vorschau = a ? `<div class="belegpdf">${a.mime?.startsWith('image/') ? `<img src="/api/eingang/${a.id}/datei" alt="Beleg">` : `<iframe src="/api/eingang/${a.id}/datei#navpanes=0&view=FitH" title="Beleg-Vorschau"></iframe>`}</div>` : '';
     const summe = a?.posten?.reduce((s, p) => s + p.betrag_cent, 0) ?? 0;
@@ -466,9 +467,24 @@ const praxisFormular = () => {
     + gruppe('Bankverbindung', `${konfFeld('PRAXIS_IBAN', L.PRAXIS_IBAN)}${raster(200, ['PRAXIS_BIC', 'PRAXIS_BANK'])}`, 'Für die Zahlungsangaben und den Überweisungs-QR-Code.')
     + gruppe('Rechnungstext', konfFeld('PRAXIS_HINWEIS', L.PRAXIS_HINWEIS));
 };
-const konfFormular = (reiter) => !KONF ? '<p class="sub">Einstellungen werden geladen …</p>' : `<form class="card" id="konfform" style="max-width:720px">${reiter === 'praxis' ? praxisFormular() : [['praxis', 'Rechnungskopf und -fuß'], ['mail', 'Postausgang und Posteingang'], ['fints', 'Bankverbindung'], ['datev', 'DATEV-Export für die Steuerberatung']].filter(([g]) => g === reiter).map(([g, titel]) => `<h2 style="margin-top:0">${titel}</h2>${KONF.felder[g].map(([n, l, geheim]) => `<label for="k-${n}">${l}</label>${geheim
+// Kategorien der Einnahmen/Ausgaben mit Konten je Kontenrahmen (Tabelle `kategorien`)
+let KAT = null;
+const ladeKat = async () => { KAT = await api('/kategorien'); };
+const KATART = [['geldkonto', 'Geldkonto'], ['einnahme', 'Einnahmen'], ['ausgabe', 'Ausgaben']];
+const kategorienFormular = () => {
+  if (!KAT) return '<div class="card" style="margin-top:14px"><p class="sub">Kategorien werden geladen …</p></div>';
+  const skr = KONF?.werte?.DATEV_KONTENRAHMEN || '03';
+  const zelle = (k, f) => `<td class="n${skr === f.slice(3) ? ' aktivspalte' : ''}"><input name="${f}-${k.id}" value="${esc(k[f] || '')}" inputmode="numeric" aria-label="${esc(k.name)} ${f.toUpperCase()}" style="width:6.5em;text-align:right"></td>`;
+  return `<form class="card" id="katform" style="margin-top:14px"><h2 style="margin-top:0">Kategorien und Buchungskonten</h2>
+<p class="sub">Jede Einnahme und Ausgabe gehört zu einer Kategorie. Die Konten stehen je Kontenrahmen in einer eigenen Spalte – beim Wechsel zwischen Freiberufler, SKR03 und SKR04 bleiben alle Buchungen unverändert. Vorschläge bitte mit der Steuerberatung abstimmen.</p>
+<table class="kattab"><thead><tr><th>Kategorie</th><th>Beschreibung (hilft Gemini beim Zuordnen)</th><th class="n${skr === '03' ? ' aktivspalte' : ''}">SKR03</th><th class="n${skr === '04' ? ' aktivspalte' : ''}">SKR04</th><th>Aktiv</th></tr></thead>
+${KATART.map(([art, titel]) => `<tbody><tr class="katgruppe"><th colspan="5">${titel}${art !== 'geldkonto' ? ` <button type="button" class="sm" data-katneu="${art}">+ Kategorie</button>` : ''}</th></tr>${KAT.filter((k) => k.art === art).map((k) => `<tr${k.aktiv ? '' : ' class="inaktiv"'}><td><input name="name-${k.id}" value="${esc(k.name)}" aria-label="Name" required></td><td><input name="beschreibung-${k.id}" value="${esc(k.beschreibung || '')}" aria-label="Beschreibung"></td>${zelle(k, 'skr03')}${zelle(k, 'skr04')}<td>${k.schluessel ? '<span class="sub" title="wird von der Anwendung gebraucht">fest</span>' : `<input type="checkbox" name="aktiv-${k.id}" ${k.aktiv ? 'checked' : ''} style="width:auto;min-height:0">`}</td></tr>`).join('')}</tbody>`).join('')}</table>
+<div class="row" style="margin-top:10px"><span class="sp"></span><button class="pri">Kategorien speichern</button></div></form>`;
+};
+const konfFormular = (reiter) => !KONF ? '<p class="sub">Einstellungen werden geladen …</p>' : `<form class="card" id="konfform" style="max-width:720px">${reiter === 'praxis' ? praxisFormular() : [['praxis', 'Rechnungskopf und -fuß'], ['mail', 'Postausgang und Posteingang'], ['fints', 'Bankverbindung'], ['datev', 'Kontenrahmen und DATEV-Export']].filter(([g]) => g === reiter).map(([g, titel]) => `<h2 style="margin-top:0">${titel}</h2>${KONF.felder[g].map(([n, l, geheim]) => `<label for="k-${n}">${l}</label>${geheim
       ? `<input id="k-${n}" name="${n}" type="password" autocomplete="new-password" placeholder="${KONF.werte[n].gesetzt ? 'gespeichert – leer lassen, um es zu behalten' : 'nicht gesetzt'}">`
-      : `<input id="k-${n}" name="${n}" value="${esc(KONF.werte[n])}"${KONF.vorgaben?.[n] ? ` placeholder="Vorschlag: ${KONF.vorgaben[n]}"` : ''}>`}`).join('')}${g === 'praxis' ? `<label for="k-logo">Logo im Rechnungskopf (PNG oder JPEG, bis ca. 500 KB)</label><div class="row">${KONF.logo ? `<img src="/api/konfiguration/logo?${S.logoV || 0}" alt="Logo" style="max-height:60px;max-width:180px">` : '<span class="sub">kein Logo – im Kopf steht der Praxisname</span>'}<span class="sp"></span><input id="k-logo" type="file" accept="image/png,image/jpeg" data-logo style="width:auto">${KONF.logo ? '<button type="button" data-logoweg>Entfernen</button>' : ''}</div>` : ''}${g === 'mail' ? '<div class="row" style="margin-top:10px"><button type="button" data-mailtest>Verbindung testen</button><span class="sub">erst speichern, dann testen</span></div>' : ''}${g === 'datev' ? '<p class="hint">Leere Kontenfelder nehmen den Vorschlag des gewählten Kontenrahmens (nach dem Speichern aktualisiert). Die Vorschläge gehen von umsatzsteuerfreier Lerntherapie (§ 4 Nr. 21 UStG) aus – Kontenrahmen und Konten bitte mit der Steuerberatung abstimmen. Den Export gibt es unter <a href="#eingang">Belege</a> → EÜR-Übersicht.</p>' : ''}${g === 'fints' ? '<p class="hint">Den Abruf prüfst du auf der Seite <a href="#umsaetze">Umsätze</a> mit „Jetzt abrufen“. Bei der ersten Verbindung muss die Freigabe in der S-pushTAN-App bestätigt werden.</p>' : ''}`).join('')}
+      : n === 'DATEV_KONTENRAHMEN' ? `<select id="k-${n}" name="${n}">${[['frei', 'Freiberufler (nur EÜR nach Kategorien, ohne Konten)'], ['03', 'SKR03'], ['04', 'SKR04']].map(([v, l]) => `<option value="${v}" ${(KONF.werte[n] || '03') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : `<input id="k-${n}" name="${n}" value="${esc(KONF.werte[n])}">`}`).join('')}${g === 'praxis' ? `<label for="k-logo">Logo im Rechnungskopf (PNG oder JPEG, bis ca. 500 KB)</label><div class="row">${KONF.logo ? `<img src="/api/konfiguration/logo?${S.logoV || 0}" alt="Logo" style="max-height:60px;max-width:180px">` : '<span class="sub">kein Logo – im Kopf steht der Praxisname</span>'}<span class="sp"></span><input id="k-logo" type="file" accept="image/png,image/jpeg" data-logo style="width:auto">${KONF.logo ? '<button type="button" data-logoweg>Entfernen</button>' : ''}</div>` : ''}${g === 'mail' ? '<div class="row" style="margin-top:10px"><button type="button" data-mailtest>Verbindung testen</button><span class="sub">erst speichern, dann testen</span></div>' : ''}${g === 'datev' ? '<p class="hint">Die Konten je Kategorie stehen in der Tabelle unten. Die vorgeschlagenen Konten gehen von umsatzsteuerfreier Lerntherapie (§ 4 Nr. 21 UStG) aus – Kontenrahmen und Konten bitte mit der Steuerberatung abstimmen. Den Export gibt es unter <a href="#eingang">Belege</a> → EÜR-Übersicht.</p>' : ''}${g === 'fints' ? '<p class="hint">Den Abruf prüfst du auf der Seite <a href="#umsaetze">Umsätze</a> mit „Jetzt abrufen“. Bei der ersten Verbindung muss die Freigabe in der S-pushTAN-App bestätigt werden.</p>' : ''}`).join('')}
 ${['praxis', 'datev'].includes(reiter) ? '' : KONF.verschluesselung ? '<p class="hint">Passwörter und PIN werden verschlüsselt gespeichert und nie wieder angezeigt.</p>' : '<p class="hint"><b>Passwörter können noch nicht gespeichert werden:</b> GEHEIM_SCHLUESSEL in der .env des Servers setzen.</p>'}
 <div class="row"><span class="sp"></span><button class="pri">Einstellungen speichern</button></div></form>`;
 
@@ -711,7 +727,7 @@ document.addEventListener('pointerup', () => {
 document.addEventListener('click', (e) => {
   if (e.target === pop) return schliessen();
   if (e.target.matches?.('[data-belegpop]')) { E.auswahl = null; return render(); } // Klick neben das Beleg-Popup schließt es
-  const b = e.target.closest('[data-archive],[data-term],[data-set],[data-close],[data-send],[data-material],[data-go],[data-kl],[data-tab],[data-edit],[data-archive],[data-arch],[data-neutermin],[data-umonat],[data-zschritt],[data-zsetzen],[data-sammelversand],[data-vf],[data-woche],[data-loesch],[data-abruf],[data-re],[data-rest],[data-lauf],[data-abgleich],[data-mahnen],[data-mail],[data-zahler],[data-therapie],[data-zloesch],[data-mailtest],[data-refilter],[data-logoweg],[data-etab],[data-stab],[data-terminart],[data-tartweg],[data-eintab],[data-postfachtest],[data-beleg],[data-belegzu],[data-postfach],[data-markieren],[data-belegstatus],[data-neuauslesen],[data-postenneu],[data-postenweg],[data-eurkat],[data-belegfilter]');
+  const b = e.target.closest('[data-archive],[data-term],[data-set],[data-close],[data-send],[data-material],[data-go],[data-kl],[data-tab],[data-edit],[data-archive],[data-arch],[data-neutermin],[data-umonat],[data-zschritt],[data-zsetzen],[data-sammelversand],[data-vf],[data-woche],[data-loesch],[data-abruf],[data-re],[data-rest],[data-lauf],[data-abgleich],[data-mahnen],[data-mail],[data-zahler],[data-therapie],[data-zloesch],[data-mailtest],[data-refilter],[data-logoweg],[data-etab],[data-stab],[data-terminart],[data-tartweg],[data-eintab],[data-postfachtest],[data-beleg],[data-belegzu],[data-postfach],[data-markieren],[data-belegstatus],[data-neuauslesen],[data-postenneu],[data-postenweg],[data-eurkat],[data-belegfilter],[data-katneu]');
   if (!b) return;
   const d = b.dataset;
   if (d.term) { if (nachZug) return; return statusDialog(d.term); }
@@ -730,7 +746,7 @@ document.addEventListener('click', (e) => {
   if (d.go) { if (d.ansicht) { R.filter = d.ansicht; R.auswahl = null; } location.hash = d.go; return; }
   if (d.kl) { V._k = +d.kl; V._vf = 'alle'; location.hash = 'akte'; return render(); }
   if (d.tab) { V._tab = d.tab; return render(); }
-  if (d.etab) { V._etab = d.etab; return render(); }
+  if (d.etab) { V._etab = d.etab; if (d.etab === 'datev') ladeKat().then(render).catch((x) => { S.fehler = x.message; render(); }); return render(); }
   if (d.stab) { V._stab = d.stab; return render(); }
   if (d.terminart !== undefined) return terminartDialog(+d.terminart);
   if (d.tartweg) return frage(`Terminart „${TA.find((a) => a.id == d.tartweg)?.name}“ entfernen?\nBestehende Termine behalten Dauer und Preis.`, 'Entfernen').then((ok) => ok && aktion(() => api(`/terminarten/${d.tartweg}`, { methode: 'DELETE' })));
@@ -741,8 +757,9 @@ document.addEventListener('click', (e) => {
   }
   if (d.eintab) { E.tab = d.eintab; E.auswahl = null; return ladeEingang().then(render); }
   if (d.beleg) return api(`/eingang/${d.beleg}`).then((r) => { E.auswahl = r; render(); eingangBeobachten(); const fokus = () => document.querySelector('#postenliste input')?.focus(); fokus(); document.querySelector('.belegpdf iframe')?.addEventListener('load', fokus, { once: true }); }); // PDF-Viewer zieht sonst den Fokus
+  if (d.katneu) return aktion(async () => { await api('/kategorien', { methode: 'POST', daten: { art: d.katneu, name: 'Neue Kategorie' } }); await ladeKat(); });
   if ('belegfilter' in d) { E.filter = d.belegfilter; return render(); }
-  if (d.eurkat) { E.offen.has(d.eurkat) ? E.offen.delete(d.eurkat) : E.offen.add(d.eurkat); return render(); }
+  if (d.eurkat) { const k = +d.eurkat; E.offen.has(k) ? E.offen.delete(k) : E.offen.add(k); return render(); }
   if ('belegzu' in d) { E.auswahl = null; return render(); }
   if ('postfach' in d) { E.abruf = true; render(); return api('/eingang/abruf', { methode: 'POST' }).then(({ neu }) => { hinweis(neu ? `${neu} neue(r) Beleg(e) übernommen.` : 'Keine neuen Belege im Postfach.'); }, (x) => hinweis(x.message)).finally(async () => { E.abruf = false; await ladeEingang(); render(); }); }
   if (d.markieren) return aktion(async () => { await api(`/eingang/${d.markieren}/markieren`, { methode: 'POST' }); E.tab = 'belege'; await ladeEingang(); eingangBeobachten(); });
@@ -873,11 +890,17 @@ document.addEventListener('submit', (e) => {
     }
     return aktion(async () => { KONF = await api('/konfiguration', { methode: 'PUT', daten }); hinweis('Einstellungen gespeichert.'); });
   }
+  if (f.id === 'katform') {
+    const w = new FormData(f);
+    const aenderungen = KAT.map((k) => ({ id: k.id, name: w.get(`name-${k.id}`).trim(), beschreibung: w.get(`beschreibung-${k.id}`).trim(), skr03: w.get(`skr03-${k.id}`).trim(), skr04: w.get(`skr04-${k.id}`).trim(), ...(k.schluessel ? {} : { aktiv: w.has(`aktiv-${k.id}`) }) }))
+      .filter((n) => { const k = KAT.find((x) => x.id === n.id); return ['name', 'beschreibung', 'skr03', 'skr04', 'aktiv'].some((x) => x in n && String(n[x] ?? '') !== String(k[x] ?? '')); });
+    return aktion(async () => { for (const n of aenderungen) await api(`/kategorien/${n.id}`, { methode: 'PUT', daten: n }); await ladeKat(); E.kat = []; hinweis(aenderungen.length ? `${aenderungen.length} Kategorie(n) gespeichert.` : 'Keine Änderungen.'); });
+  }
   if (f.id === 'belegform') {
     const w = Object.fromEntries(new FormData(f));
     const verbuchen = e.submitter?.name === 'verbuchen';
     const kopf = { lieferant: w.lieferant.trim(), rechnungsnummer: w.rechnungsnummer.trim(), rechnungsdatum: w.rechnungsdatum, faellig_am: w.faellig_am, bezahlt_am: w.bezahlt_am, beschreibung: w.beschreibung.trim(), brutto_cent: centAusEingabe(w.brutto) };
-    const posten = [...f.querySelectorAll('[data-posten]')].map((z) => ({ beschreibung: z.querySelector('[data-p=beschreibung]').value.trim(), menge: Math.max(1, parseInt(z.querySelector('[data-p=menge]').value, 10) || 1), betrag_cent: centAusEingabe(z.querySelector('[data-p=betrag]').value) ?? 0, kategorie: z.querySelector('[data-p=kategorie]').value }));
+    const posten = [...f.querySelectorAll('[data-posten]')].map((z) => ({ beschreibung: z.querySelector('[data-p=beschreibung]').value.trim(), menge: Math.max(1, parseInt(z.querySelector('[data-p=menge]').value, 10) || 1), betrag_cent: centAusEingabe(z.querySelector('[data-p=betrag]').value) ?? 0, kategorie_id: +z.querySelector('[data-p=kategorie]').value }));
     return aktion(async () => {
       await api(`/eingang/${f.dataset.id}`, { methode: 'PUT', daten: kopf });
       E.auswahl = await api(`/eingang/${f.dataset.id}/posten`, { methode: 'PUT', daten: { posten } });
@@ -930,7 +953,7 @@ addEventListener('hashchange', async () => {
   if (location.hash === '#rechnungen') await ladeVorschau();
   if (location.hash === '#eingang') { await ladeEingang().catch((x) => { S.fehler = x.message; }); eingangBeobachten(); }
   if (location.hash === '#post') POST.laden();
-  if (['#einstellungen', '#system'].includes(location.hash)) { render(); try { KONF = await api('/konfiguration'); } catch (x) { S.fehler = x.message; } }
+  if (['#einstellungen', '#system'].includes(location.hash)) { render(); try { KONF = await api('/konfiguration'); if (V._etab === 'datev') await ladeKat(); } catch (x) { S.fehler = x.message; } }
   render();
 });
 addEventListener('keydown', (e) => {
@@ -947,7 +970,7 @@ addEventListener('keydown', (e) => {
   if (location.hash === '#eingang') { await ladeEingang().catch((x) => { S.fehler = x.message; }); eingangBeobachten(); }
   await ladeVorschau();
   if (location.hash === '#post') POST.laden();
-  if (['#einstellungen', '#system'].includes(location.hash)) { try { KONF = await api('/konfiguration'); } catch (x) { S.fehler = x.message; } }
+  if (['#einstellungen', '#system'].includes(location.hash)) { try { KONF = await api('/konfiguration'); if (V._etab === 'datev') await ladeKat(); } catch (x) { S.fehler = x.message; } }
   render();
 })();
 // Zähler und Daten jede Minute aktualisieren (z.B. neue Umsätze nach dem Abruf um 08:00/16:00)

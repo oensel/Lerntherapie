@@ -17,6 +17,7 @@ import { erstelleKonfigDienst } from './services/konfigDienst.js';
 import { erstelleRechnungsVersand } from './services/rechnungsVersand.js';
 import { erstelleEingangDienst } from './services/eingangDienst.js';
 import { getEingangRoutes } from './routes/eingangRoutes.js';
+import { getKategorienRoutes } from './routes/kategorienRoutes.js';
 import { erstelleDatevDienst } from './services/datevDienst.js';
 import { getTerminartenRoutes } from './routes/terminartenRoutes.js';
 import { getPostRoutes } from './routes/postRoutes.js';
@@ -58,10 +59,12 @@ export function erstelleApp(db, {
   const datev = erstelleDatevDienst(db, { werte: konfig.wirksam });
   app.get('/api/datev/:jahr', async (req, res) => {
     const x = await datev.exportieren(Number(req.params.jahr));
+    if (x.frei) return req.query.datei === undefined ? res.json(x) : res.status(409).json({ fehler: 'Kein Kontenrahmen gewählt (Freiberufler) – kein DATEV-Export' });
     if (req.query.datei === undefined) { const { datei, ...vorschau } = x; return res.json(vorschau); }
     res.type('text/csv; charset=windows-1252').set('content-disposition', `attachment; filename="${x.dateiname}"`).send(x.datei);
   });
   app.use('/api/eingang', getEingangRoutes(eingangDienst));
+  app.use('/api/kategorien', getKategorienRoutes(db));
   app.use('/api/post', getPostRoutes(db, { post: postDienst }));
   app.use('/api/rechnungen', getRechnungenRoutes(db, rechnungsDienst, mailDienst, werte, rechnungsVersand));
 

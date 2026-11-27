@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { KONTEN, KAT_FELDER, vorgaben } from './datevLogik.js';
 
 // Einstellungen, die in der Anwendung geändert werden können. Gespeichert in `konfiguration` (Schlüssel/Wert);
 // was dort fehlt, kommt aus der .env. Geheimnisse (Passwörter, PIN) werden mit AES-256-GCM verschlüsselt
@@ -18,8 +17,8 @@ export const FELDER = {
     ['FINTS_TAN_MEDIUM', 'pushTAN-Gerät'], ['FINTS_PRODUKT_ID', 'FinTS-Produkt-ID'],
   ],
   datev: [
-    ['DATEV_BERATER', 'Beraternummer'], ['DATEV_MANDANT', 'Mandantennummer'], ['DATEV_KONTENRAHMEN', 'Kontenrahmen (03 = SKR03, 04 = SKR04)'],
-    ...KONTEN.map(([k, l]) => [k, l]), ...KAT_FELDER.map(([k, n]) => [k, `Ausgaben: ${n}`]),
+    // Konten je Kategorie stehen in der Tabelle `kategorien` (skr03/skr04)
+    ['DATEV_KONTENRAHMEN', 'Kontenrahmen (frei = Freiberufler ohne Konten, 03 = SKR03, 04 = SKR04)'], ['DATEV_BERATER', 'Beraternummer'], ['DATEV_MANDANT', 'Mandantennummer'],
   ],
 };
 const ALLE = Object.values(FELDER).flat();
@@ -66,7 +65,7 @@ export function erstelleKonfigDienst(knex, { env = process.env } = {}) {
     const w = await wirksam();
     const werte = {};
     for (const [k] of ALLE) werte[k] = GEHEIM.has(k) ? { gesetzt: !!w[k] } : (w[k] ?? '');
-    return { felder: FELDER, werte, verschluesselung: !!key, logo: !!w.PRAXIS_LOGO, vorgaben: { DATEV_KONTENRAHMEN: '03', ...vorgaben(w.DATEV_KONTENRAHMEN === '04' ? '04' : '03') } };
+    return { felder: FELDER, werte, verschluesselung: !!key, logo: !!w.PRAXIS_LOGO };
   }
 
   // Speichert geänderte Werte. Geheimnisse: leer = unverändert lassen, null = löschen

@@ -51,7 +51,12 @@ export function erstelleRechnungsDienst(knex, { env = process.env, log = console
           rechnungsdatum: tagStr(heute), faellig_am: tagStr(faellig), betrag_cent: v.betrag_cent,
           empfaenger: empfaengerText(v.zahler), klient_name: v.name,
         }).returning('*');
-        await trx('rechnungspositionen').insert(v.positionen.map((p) => ({ ...p, rechnung_id: neu.id })));
+        // Kategorie je Position: Ausfall/Nichterscheinen oder Honorar (Tabelle `kategorien`)
+        const kat = Object.fromEntries((await trx('kategorien').whereIn('schluessel', ['honorar', 'ausfall']).select('id', 'schluessel')).map((k) => [k.schluessel, k.id]));
+        const status = Object.fromEntries((await trx('termine').whereIn('id', v.positionen.map((p) => p.termin_id)).select('id', 'status')).map((t) => [t.id, t.status]));
+        await trx('rechnungspositionen').insert(v.positionen.map((p) => ({
+          ...p, rechnung_id: neu.id, kategorie_id: kat[['ausgefallen', 'unentschuldigt'].includes(status[p.termin_id]) ? 'ausfall' : 'honorar'] ?? null,
+        })));
         await trx('termine').whereIn('id', v.positionen.map((p) => p.termin_id)).update({ rechnung_id: neu.id });
         return neu;
       });

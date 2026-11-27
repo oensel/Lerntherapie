@@ -1,39 +1,20 @@
 // DATEV-Export (Buchungsstapel im DATEV-Format, „EXTF“) für die EÜR eines Jahres – reine Logik ohne Datenbank.
 // Zufluss-/Abflussprinzip (§ 11 EStG): gebucht wird nach Zahlungsdatum. Die Praxis ist umsatzsteuerfrei
 // (§ 4 Nr. 21 UStG), daher keine BU-Schlüssel und Ausgaben brutto. Kontenvorschläge sind mit der Steuerberatung abzustimmen.
-import { KATEGORIE_NAMEN } from './eingangLogik.js';
+// Konten stehen je Kategorie in der Tabelle `kategorien` (Spalten skr03/skr04); hier nur die Auswahl nach Kontenrahmen.
 
-// Konten je Kontenrahmen: [Schlüssel, Bezeichnung, SKR03, SKR04]
-export const KONTEN = [
-  ['DATEV_BANK', 'Bankkonto', '1200', '1800'],
-  ['DATEV_ERLOES', 'Erlöse Therapiestunden (steuerfrei)', '8100', '4100'],
-  ['DATEV_ERLOES_AUSFALL', 'Ausfall- und Nichterscheinen-Honorare', '2700', '4830'],
-  ['DATEV_ERLOES_SONST', 'Mahngebühren und Überzahlungen', '2700', '4830'],
-];
-// EÜR-Kategorie → Aufwandskonto (Reihenfolge wie KATEGORIEN); Anschaffungen über 800 € auf ein Anlagekonto
-const KAT_KONTEN = [
-  ['4210', '6310'], ['4980', '6850'], ['4940', '6820'], ['4945', '6821'], ['4930', '6815'], ['4910', '6800'],
-  ['4920', '6805'], ['4806', '6495'], ['4855', '6260'], ['0490', '0690'], ['4360', '6400'], ['4600', '6600'],
-  ['4670', '6673'], ['4650', '6640'], ['4970', '6855'], ['4950', '6825'], ['4900', '6300'],
-];
-export const katSchluessel = (i) => `DATEV_K${String(i + 1).padStart(2, '0')}`;
-export const KAT_FELDER = KATEGORIE_NAMEN.map((n, i) => [katSchluessel(i), n]);
-
-/** Vorgeschlagene Konten für SKR03 bzw. SKR04. */
-export function vorgaben(skr = '03') {
-  const s = skr === '04' ? 3 : 2;
+/**
+ * Konten für den Kontenrahmen ('03' | '04') aus den Kategorien [{ id, art, schluessel, name, skr03, skr04 }]:
+ * `je` = Konto je kategorie_id, `bank`/`honorar`/`ausfall`/`sonst` = Konten der festen Kategorien, `fehlend` = Namen ohne Konto.
+ */
+export function konten(kategorien, skr = '03') {
+  const sp = skr === '04' ? 'skr04' : 'skr03';
+  const je = new Map(kategorien.map((k) => [k.id, k[sp] || null]));
+  const fest = (s) => kategorien.find((k) => k.schluessel === s)?.[sp] || null;
   return {
-    ...Object.fromEntries(KONTEN.map((k) => [k[0], k[s]])),
-    ...Object.fromEntries(KAT_KONTEN.map((k, i) => [katSchluessel(i), k[s - 2]])),
+    skr: skr === '04' ? '04' : '03', je, bank: fest('bank'), honorar: fest('honorar'), ausfall: fest('ausfall'), sonst: fest('sonstige_einnahmen'),
+    fehlend: kategorien.filter((k) => k.aktiv !== false && !k[sp]).map((k) => k.name),
   };
-}
-
-/** Wirksame Konten: Eingetragenes, sonst Vorschlag des Kontenrahmens. */
-export function konten(werte) {
-  const skr = werte.DATEV_KONTENRAHMEN === '04' ? '04' : '03';
-  const v = vorgaben(skr);
-  for (const k of Object.keys(v)) if (String(werte[k] ?? '').trim()) v[k] = String(werte[k]).trim();
-  return { skr, ...v };
 }
 
 /**
@@ -54,15 +35,15 @@ export function buchungen({ einnahmen, ausgaben }, kt) {
   const b = [];
   for (const e of einnahmen) {
     const t = aufteilen(e.gezahlt_cent, e.positionen);
-    for (const [art, konto, txt] of [['honorar', kt.DATEV_ERLOES, ''], ['ausfall', kt.DATEV_ERLOES_AUSFALL, ' Ausfall'], ['sonst', kt.DATEV_ERLOES_SONST, ' Mahngeb./Sonst.']]) {
-      if (t[art] > 0) b.push({ datum: e.datum, betrag_cent: t[art], soll: kt.DATEV_BANK, haben: konto, beleg: e.nummer, text: `${e.text}${txt}` });
+    for (const [art, konto, txt] of [['honorar', kt.honorar, ''], ['ausfall', kt.ausfall, ' Ausfall'], ['sonst', kt.sonst, ' Mahngeb./Sonst.']]) {
+      if (t[art] > 0) b.push({ datum: e.datum, betrag_cent: t[art], soll: kt.bank, haben: konto, beleg: e.nummer, text: `${e.text}${txt}` });
     }
   }
   for (const a of ausgaben) {
     for (const p of a.posten) {
-      const i = Math.max(0, KATEGORIE_NAMEN.indexOf(p.kategorie));
-      if (p.betrag_cent > 0) b.push({ datum: a.datum, betrag_cent: p.betrag_cent, soll: kt[katSchluessel(i)], haben: kt.DATEV_BANK, beleg: a.beleg, text: `${a.lieferant}: ${p.beschreibung}` });
-      else if (p.betrag_cent < 0) b.push({ datum: a.datum, betrag_cent: -p.betrag_cent, soll: kt.DATEV_BANK, haben: kt[katSchluessel(i)], beleg: a.beleg, text: `${a.lieferant}: ${p.beschreibung}` });
+      const konto = kt.je.get(p.kategorie_id);
+      if (p.betrag_cent > 0) b.push({ datum: a.datum, betrag_cent: p.betrag_cent, soll: konto, haben: kt.bank, beleg: a.beleg, text: `${a.lieferant}: ${p.beschreibung}` });
+      else if (p.betrag_cent < 0) b.push({ datum: a.datum, betrag_cent: -p.betrag_cent, soll: kt.bank, haben: konto, beleg: a.beleg, text: `${a.lieferant}: ${p.beschreibung}` });
     }
   }
   return b.sort((x, y) => x.datum.localeCompare(y.datum));
