@@ -6,7 +6,12 @@ const SAETZE = ['stundensatz_cent', 'ausfall_cent', 'unentschuldigt_cent'];
 export function getEinstellungenRoutes(knex) {
   const r = Router();
 
-  r.get('/', async (_req, res) => res.json(await knex('einstellungen').where({ id: 1 }).first()));
+  // laufzeit: Uhrzeit des Rechnungslaufs aus den Einstellungen (konfiguration), sonst .env, sonst 06:00
+  r.get('/', async (_req, res) => {
+    const e = await knex('einstellungen').where({ id: 1 }).first();
+    const z = (await knex('konfiguration').where({ schluessel: 'RECHNUNG_LAUFZEIT' }).first('wert'))?.wert || process.env.RECHNUNG_LAUFZEIT || '06:00';
+    res.json({ ...e, laufzeit: /^\d{1,2}:\d{2}$/.test(z) ? z.padStart(5, '0') : '06:00' });
+  });
 
   r.put('/', async (req, res) => {
     const daten = {};

@@ -16,20 +16,34 @@ export function naechsterZeitpunkt(uhrzeiten, jetzt = new Date()) {
   return kandidaten.sort((a, b) => a - b)[0];
 }
 
+// Gültige Uhrzeiten aus einem Text wie '08:00, 16:00'; ungültige fallen weg, leer = `standard`
+export function uhrzeitenAus(text, standard) {
+  const z = String(text ?? '').split(',').map((s) => s.trim()).filter((s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(s));
+  return z.length ? z : standard;
+}
+
+const NACHSEHEN_MS = 15 * 60 * 1000;
+
+// `uhrzeiten`: Liste oder (async) Funktion, die sie liefert – dann wird sie spätestens alle 15 Minuten neu gelesen,
+// damit geänderte Zeiten aus den Einstellungen ohne Neustart greifen.
 export function starteTagesplan(name, uhrzeiten, aufgabe, log = console) {
   let timer;
   let laeuft = false;
-  const planen = () => {
-    const wann = naechsterZeitpunkt(uhrzeiten);
-    log.info?.(`Zeitplan „${name}“: nächster Lauf ${wann.toLocaleString('de-DE')}`);
+  let gemeldet = 0;
+  const planen = async () => {
+    let z;
+    try { z = typeof uhrzeiten === 'function' ? await uhrzeiten() : uhrzeiten; } catch { z = null; }
+    if (!z?.length) { timer = setTimeout(planen, NACHSEHEN_MS); return; }
+    const wann = naechsterZeitpunkt(z);
+    if (+wann !== gemeldet) { gemeldet = +wann; log.info?.(`Zeitplan „${name}“: nächster Lauf ${wann.toLocaleString('de-DE')}`); }
     timer = setTimeout(async () => {
-      if (!laeuft) {
+      if (Date.now() >= wann - 1000 && !laeuft) {
         laeuft = true;
         try { await aufgabe(); } catch { /* Fehler protokolliert die Aufgabe selbst */ }
         laeuft = false;
       }
       planen();
-    }, wann - Date.now());
+    }, Math.min(wann - Date.now(), NACHSEHEN_MS));
   };
   planen();
   return { stopp: () => clearTimeout(timer) };

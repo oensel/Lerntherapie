@@ -1,5 +1,5 @@
 import { holeUmsaetze } from './fintsAbruf.js';
-import { starteTagesplan } from './zeitplan.js';
+import { starteTagesplan, uhrzeitenAus } from './zeitplan.js';
 
 // Abrufzeiten der Kontoumsätze, z.B. FINTS_ABRUFZEITEN=08:00,16:00
 export const STANDARD_ABRUFZEITEN = ['08:00', '16:00'];
@@ -18,8 +18,7 @@ export function erstelleUmsatzDienst(knex, { env = process.env, werte = async ()
   }
 
   function starteZeitplan() {
-    const zeiten = env.FINTS_ABRUFZEITEN ? env.FINTS_ABRUFZEITEN.split(',').map((s) => s.trim()) : STANDARD_ABRUFZEITEN;
-    return starteTagesplan('Kontoumsätze', zeiten, () => starteAbruf('zeitplan'), log);
+    return starteTagesplan('Kontoumsätze', async () => uhrzeitenAus((await werte()).FINTS_ABRUFZEITEN, STANDARD_ABRUFZEITEN), () => starteAbruf('zeitplan'), log);
   }
 
   return { starteAbruf, starteZeitplan, laeuft: () => !!laufend };

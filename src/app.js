@@ -30,7 +30,7 @@ export function erstelleApp(db, {
   konfig = erstelleKonfigDienst(db),
   postDienst = erstellePostDienst(db, { werte: konfig.wirksam }),
   werte = postDienst.werte, // Einstellungen inkl. Mail-Zugängen aus den E-Mail-Konten
-  rechnungsDienst = erstelleRechnungsDienst(db),
+  rechnungsDienst = erstelleRechnungsDienst(db, { werte: konfig.wirksam }),
   umsatzDienst = erstelleUmsatzDienst(db, { werte: konfig.wirksam, nachAbruf: rechnungsDienst.abgleichen }),
   mailDienst = erstelleMailDienst(db, { werte }),
   eingangDienst = erstelleEingangDienst(db, { werte }),
@@ -80,7 +80,7 @@ export function erstelleApp(db, {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.env.DB_AUTO_MIGRATE === 'true') await knex.migrate.latest();
   const konfig = erstelleKonfigDienst(knex);
-  const rechnungsDienst = erstelleRechnungsDienst(knex);
+  const rechnungsDienst = erstelleRechnungsDienst(knex, { werte: konfig.wirksam });
   const umsatzDienst = erstelleUmsatzDienst(knex, { werte: konfig.wirksam, nachAbruf: rechnungsDienst.abgleichen });
   if (process.env.FINTS_ZEITPLAN !== 'aus') umsatzDienst.starteZeitplan();
   const postDienst = erstellePostDienst(knex, { werte: konfig.wirksam });

@@ -1,9 +1,9 @@
 import { LAUFTAG, mahnEinstellungen, naechsteMahnstufe, neueMahnung, BERECHNET, monatsGrenzen, positionen, saetze, naechsteNummer, empfaengerText, passendeRechnung, vormonat, tagStr } from './rechnungsLogik.js';
-import { starteTagesplan } from './zeitplan.js';
+import { starteTagesplan, uhrzeitenAus } from './zeitplan.js';
 
 const ZAHLUNGSZIEL_TAGE = 14;
 
-export function erstelleRechnungsDienst(knex, { env = process.env, log = console } = {}) {
+export function erstelleRechnungsDienst(knex, { env = process.env, werte = async () => env, log = console } = {}) {
   // Je Therapie die noch nicht abgerechneten, berechenbaren Termine des Monats; dazu vergangene Termine ohne Status.
   // Termine ohne Therapie zählen zur ersten Therapie des Klienten.
   async function vorschau(monat) {
@@ -94,7 +94,7 @@ export function erstelleRechnungsDienst(knex, { env = process.env, log = console
 
   // Offene Rechnungen, für die jetzt die nächste Mahnstufe fällig ist
   async function faelligeMahnungen(heute = new Date()) {
-    const e = mahnEinstellungen(env);
+    const e = mahnEinstellungen(await werte());
     const offene = await knex('rechnungen').where({ status: 'offen' }).where('mahnstufe', '<', 3).orderBy('faellig_am');
     const mahnungen = await knex('mahnungen').whereIn('rechnung_id', offene.map((r) => r.id)).orderBy('stufe');
     return offene.map((r) => {
@@ -105,7 +105,7 @@ export function erstelleRechnungsDienst(knex, { env = process.env, log = console
 
   // Legt die nächste Mahnstufe an (nur wenn fällig, außer `erzwingen`)
   async function mahnen(rechnungId, { erzwingen = false, heute = new Date() } = {}) {
-    const e = mahnEinstellungen(env);
+    const e = mahnEinstellungen(await werte());
     return knex.transaction(async (trx) => {
       const r = await trx('rechnungen').where({ id: rechnungId }).forUpdate().first();
       if (!r || r.status !== 'offen' || r.mahnstufe >= 3) return null;
@@ -121,7 +121,7 @@ export function erstelleRechnungsDienst(knex, { env = process.env, log = console
   // Täglich 06:00; am 3. des Monats Rechnungen für den Vormonat (Rechnungsausgang), danach ggf. automatischer Versand.
   // Abgleich nach jedem FinTS-Abruf.
   function starteZeitplan({ nachLauf } = {}) {
-    return starteTagesplan('Rechnungslauf', [env.RECHNUNG_LAUFZEIT || '06:00'], async () => {
+    return starteTagesplan('Rechnungslauf', async () => uhrzeitenAus((await werte()).RECHNUNG_LAUFZEIT, ['06:00']), async () => {
       if (new Date().getDate() !== LAUFTAG) return;
       try {
         const erstellt = await lauf(vormonat());
