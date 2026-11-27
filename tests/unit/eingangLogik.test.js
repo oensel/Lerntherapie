@@ -15,12 +15,20 @@ test('Posten passen zum Bruttobetrag: werden übernommen', () => {
 
 test('Summe passt nicht: ein Posten mit Hauptkategorie', () => {
   const p = postenAusKi(ki({ positionen: [{ beschreibung: 'a', betrag_cent: 1000, kategorie: 'Porto' }, { beschreibung: 'b', betrag_cent: 1000, kategorie: 'Porto' }] }), 5950);
-  assert.deepEqual(p, [{ beschreibung: 'Lernmaterial', betrag_cent: 5950, kategorie: 'Therapie- und Lernmaterial' }]);
+  assert.deepEqual(p, [{ beschreibung: 'Lernmaterial', menge: 1, betrag_cent: 5950, kategorie: 'Therapie- und Lernmaterial' }]);
 });
 
 test('unbekannte Kategorie wird zu Sonstige Ausgaben', () => {
   assert.equal(postenAusKi(ki({ kategorie: 'Erfunden' }), 100)[0].kategorie, SONSTIGE);
   assert.deepEqual(postenAusKi(ki(), null), []);
+});
+
+test('Posten übernehmen die Anzahl, fehlend oder ungültig = 1', () => {
+  const p = postenAusKi(ki({ positionen: [
+    { beschreibung: 'Hefte', menge: 5, betrag_cent: 5000, kategorie: 'Therapie- und Lernmaterial' },
+    { beschreibung: 'Versand', menge: 0, betrag_cent: 950, kategorie: 'Porto' },
+  ] }), 5950);
+  assert.deepEqual(p.map((x) => x.menge), [5, 1]);
 });
 
 test('Schema prüft Kategorien und Pflichtfelder', () => {

@@ -77,6 +77,29 @@ export function getTherapienRoutes(knex) {
     const [t] = await knex('therapien').where({ id: alt.id }).update(daten).returning('*');
     res.json(t);
   });
+  // Eigene Preise je Terminart: [{ terminart_id, preis_cent, ausfall_cent, unentschuldigt_cent }], null = Preis der Art.
+  // Noch geplante, nicht abgerechnete Termine dieser Therapie übernehmen die neuen Beträge.
+  r.get('/:id/preise', async (req, res) => res.json(await knex('therapie_preise').where({ therapie_id: req.params.id })));
+  r.put('/:id/preise', async (req, res) => {
+    const th = await knex('therapien').where({ id: req.params.id }).first('id');
+    if (!th) return res.status(404).json({ fehler: 'Therapie nicht gefunden' });
+    const F = ['preis_cent', 'ausfall_cent', 'unentschuldigt_cent'];
+    const liste = Array.isArray(req.body?.preise) ? req.body.preise : [];
+    for (const p of liste) for (const f of F) if (p[f] != null && !(Number.isInteger(p[f]) && p[f] >= 0)) return res.status(400).json({ fehler: 'Beträge müssen ganze Cent ab 0 sein' });
+    const angepasst = await knex.transaction(async (trx) => {
+      await trx('therapie_preise').where({ therapie_id: th.id }).del();
+      const zeilen = liste.filter((p) => F.some((f) => p[f] != null)).map((p) => ({ therapie_id: th.id, terminart_id: p.terminart_id, ...Object.fromEntries(F.map((f) => [f, p[f] ?? null])) }));
+      if (zeilen.length) await trx('therapie_preise').insert(zeilen);
+      let n = 0;
+      for (const a of await trx('terminarten').select('id', ...F)) {
+        const tp = zeilen.find((z) => z.terminart_id === a.id);
+        n += await trx('termine').where({ therapie_id: th.id, terminart_id: a.id, status: 'geplant' }).whereNull('rechnung_id')
+          .update(Object.fromEntries(F.map((f) => [f, tp?.[f] ?? a[f]])));
+      }
+      return n;
+    });
+    res.json({ preise: await knex('therapie_preise').where({ therapie_id: th.id }), angepasst });
+  });
   r.delete('/:id', async (req, res) => {
     if (await knex('termine').where({ therapie_id: req.params.id }).first('id')) {
       return res.status(409).json({ fehler: 'Therapie hat Termine – bitte stattdessen beenden (inaktiv setzen)' });

@@ -16,7 +16,8 @@
     "pg:start": "node scripts/lokale-pg.mjs start",
     "fints:test": "node scripts/fints-test.mjs",
     "demo:daten": "node scripts/demo-daten.mjs",
-    "demo:finanzen": "node scripts/demo-finanzen.mjs"
+    "demo:finanzen": "node scripts/demo-finanzen.mjs",
+    "demo:belege": "node scripts/demo-belege.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.2.0",

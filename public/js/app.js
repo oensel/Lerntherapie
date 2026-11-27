@@ -141,14 +141,17 @@ const materialListe = () => KL.filter((k) => k.aktiv && k.material && k.erster &
 const offen = () => materialListe().filter((k) => !k.material.versandt && tageBis(k.erster) <= 7);
 
 // ---------- Rechnungseingang (Belege) ----------
-const E = { tab: 'neu', liste: [], auswahl: null, kat: [], euer: null, jahr: new Date().getFullYear(), neu: 0, abruf: false };
-const ETABS = [['neu', 'Postfach', 'neu'], ['eingang', 'Eingangsrechnungen', 'eingang,bezahlt'], ['verworfen', 'Verworfen', 'verworfen'], ['euer', 'EÜR-Übersicht']];
+const E = { offen: new Set(), filter: '', tab: 'belege', liste: [], auswahl: null, kat: [], euer: null, jahr: new Date().getFullYear(), neu: 0, abruf: false };
+const ETABS = [['belege', 'Alle Belege'], ['euer', 'EÜR-Übersicht']];
+// Status eines Belegs für Anzeige und Filter: neu = im Postfach, offen/überfällig = verbucht, nicht bezahlt
+const belegStatus = (r) => r.status === 'neu' ? 'neu' : r.status === 'eingang' ? (r.faellig_am && tagStr(new Date(r.faellig_am)) < tagStr(new Date()) ? 'faellig' : 'offen') : r.status;
+const BSTATUS = { neu: ['Neu im Postfach', 'var(--main)'], offen: ['Offen', 'var(--aus)'], faellig: ['Überfällig', 'var(--unent)'], bezahlt: ['Bezahlt', 'var(--ok)'], verworfen: ['Verworfen', 'var(--abs)'] };
 const VST = { wartet: 'wird ausgelesen …', laeuft: 'wird ausgelesen …', fehler: 'Auslesen fehlgeschlagen', fertig: '', offen: '' };
 async function ladeEingangZaehler() { try { E.neu = (await api('/eingang/zaehler')).neu; } catch { /* Server nicht erreichbar */ } }
 async function ladeEingang() {
   if (!E.kat.length) E.kat = await api('/eingang/kategorien');
   if (E.tab === 'euer') [E.euer, E.datev] = await Promise.all([api(`/eingang/euer?jahr=${E.jahr}`), api(`/datev/${E.jahr}`).catch(() => null)]);
-  else E.liste = await api(`/eingang?status=${ETABS.find(([t]) => t === E.tab)[2]}`);
+  else E.liste = await api('/eingang');
   if (E.auswahl) E.auswahl = await api(`/eingang/${E.auswahl.id}`).catch(() => null);
   await ladeEingangZaehler();
 }
@@ -160,7 +163,7 @@ function eingangBeobachten() {
   eingangTimer = setTimeout(async () => { if (location.hash !== '#eingang') return; await ladeEingang(); render(); eingangBeobachten(); }, 3000);
 }
 const katOptionen = (gew) => E.kat.map((k) => `<option value="${esc(k.name)}" title="${esc(k.beschreibung)}" ${k.name === gew ? 'selected' : ''}>${esc(k.name)}</option>`).join('');
-const postenZeile = (p = { beschreibung: '', betrag_cent: 0, kategorie: 'Sonstige Ausgaben' }) => `<tr data-posten><td><input data-p="beschreibung" value="${esc(p.beschreibung)}" aria-label="Beschreibung"></td><td><input data-p="betrag" type="number" step="0.01" value="${(p.betrag_cent / 100).toFixed(2)}" aria-label="Betrag" style="width:7em"></td><td><select data-p="kategorie" aria-label="Kategorie">${katOptionen(p.kategorie)}</select></td><td><button type="button" class="sm" data-postenweg title="Posten entfernen">✕</button></td></tr>`;
+const postenZeile = (p = { beschreibung: '', betrag_cent: 0, kategorie: 'Sonstige Ausgaben' }) => `<tr data-posten><td><input data-p="beschreibung" value="${esc(p.beschreibung)}" aria-label="Beschreibung"></td><td><input data-p="menge" type="number" min="1" step="1" value="${p.menge ?? 1}" aria-label="Anzahl" style="width:4.5em"></td><td><input data-p="betrag" type="number" step="0.01" value="${(p.betrag_cent / 100).toFixed(2)}" aria-label="Betrag" style="width:7em"></td><td><select data-p="kategorie" aria-label="Kategorie">${katOptionen(p.kategorie)}</select></td><td><button type="button" class="sm" data-postenweg title="Posten entfernen">✕</button></td></tr>`;
 
 // ---------- Umsätze (FinTS) ----------
 const U = { von: '', bis: '', monat: '', neu: 0, liste: [], status: {}, neuIds: new Set(), nur: '' };
@@ -397,34 +400,36 @@ ${reiter === 'terminarten' ? `<div class="card"><table class="stack einzeilig"><
 
   eingang() {
     const a = E.auswahl;
-    const tabs = `<div class="tabs">${ETABS.map(([t, l]) => `<button data-eintab="${t}" class="${E.tab === t ? 'on' : ''}">${l}${t === 'neu' && E.neu ? ` <span class="badge">${E.neu}</span>` : ''}</button>`).join('')}</div>`;
+    const tabs = `<div class="tabs">${ETABS.map(([t, l]) => `<button data-eintab="${t}" class="${E.tab === t ? 'on' : ''}">${l}${t === 'belege' && E.neu ? ` <span class="badge">${E.neu}</span>` : ''}</button>`).join('')}</div>`;
     const kopf = `<div class="row"><h1 style="margin:0">Belege</h1><span class="sp"></span><label class="btn" style="margin:0">Beleg hochladen<input type="file" accept="application/pdf,image/*" data-belegupload hidden></label><button class="pri" data-postfach ${E.abruf ? 'disabled' : ''}>${E.abruf ? 'Abruf läuft …' : 'Postfach abrufen'}</button></div>${tabs}`;
     if (E.tab === 'euer') {
       const x = E.euer, jahre = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - i);
-      return `${kopf}<div class="card" style="max-width:720px"><div class="row"><h2 style="margin:0">Ausgaben nach Kategorie</h2><span class="sp"></span><select data-euerjahr style="width:auto">${jahre.map((j) => `<option ${j === E.jahr ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
-${!x ? '<p class="sub">Lädt …</p>' : `<table class="stack"><thead><tr><th>Kategorie</th><th class="n">Posten</th><th class="n">Summe</th></tr></thead><tbody>${x.kategorien.filter((k) => k.anzahl).map((k) => `<tr><td>${esc(k.kategorie)}</td><td class="n">${k.anzahl}</td><td class="n">${eur(k.summe_cent / 100)}</td></tr>`).join('') || '<tr><td colspan="3" class="sub">Keine Ausgaben in diesem Jahr.</td></tr>'}<tr><td><b>Summe Betriebsausgaben</b></td><td></td><td class="n"><b>${eur(x.gesamt_cent / 100)}</b></td></tr></tbody></table>
+      return `${kopf}<div class="card" style="max-width:960px"><div class="row"><h2 style="margin:0">Ausgaben nach Kategorie</h2><span class="sp"></span><select data-euerjahr style="width:auto">${jahre.map((j) => `<option ${j === E.jahr ? 'selected' : ''}>${j}</option>`).join('')}</select></div>
+${!x ? '<p class="sub">Lädt …</p>' : `<table class="stack"><thead><tr><th>Kategorie</th><th class="n">Posten</th><th class="n">Summe</th></tr></thead><tbody>${x.kategorien.filter((k) => k.anzahl).map((k) => `<tr data-eurkat="${esc(k.kategorie)}" style="cursor:pointer" title="Einzelposten anzeigen"><td>${E.offen.has(k.kategorie) ? '▾' : '▸'} ${esc(k.kategorie)}</td><td class="n">${k.anzahl}</td><td class="n">${eur(k.summe_cent / 100)}</td></tr>${E.offen.has(k.kategorie) ? `<tr class="eurposten"><td colspan="3"><table><thead><tr><th>Datum</th><th>Verkäufer</th><th>Artikel</th><th class="n">Anzahl</th><th class="n">Preis</th></tr></thead><tbody>${(x.posten || []).filter((p) => p.kategorie === k.kategorie).map((p) => `<tr><td>${datum(p.datum)}${p.status === 'bezahlt' ? '' : ' <span class="sub">offen</span>'}</td><td>${esc(p.lieferant || p.mail_absender || '')}${p.rechnungsnummer ? `<br><span class="sub">Nr. ${esc(p.rechnungsnummer)}</span>` : ''}</td><td>${esc(p.beschreibung)}</td><td class="n">${p.menge}</td><td class="n">${eur(p.betrag_cent / 100)}${p.menge > 1 ? `<br><span class="sub">${eur(p.betrag_cent / p.menge / 100)} je Stück</span>` : ''}</td></tr>`).join('')}</tbody></table></td></tr>` : ''}`).join('') || '<tr><td colspan="3" class="sub">Keine Ausgaben in diesem Jahr.</td></tr>'}<tr><td><b>Summe Betriebsausgaben</b></td><td></td><td class="n"><b>${eur(x.gesamt_cent / 100)}</b></td></tr></tbody></table>
 ${x.ohne_kategorie ? `<p class="hint"><b>${x.ohne_kategorie} Rechnung(en) ohne Posten</b> – bitte Kategorien zuordnen, sonst fehlen sie hier.</p>` : ''}
 <p class="hint">Zugeordnet nach Zahlungsdatum (Abflussprinzip, § 11 EStG); ohne Zahlungsdatum nach Rechnungsdatum. Beträge brutto, da die Praxis umsatzsteuerfrei arbeitet und keine Vorsteuer abzieht. Anschaffungen über 800 € netto werden abgeschrieben – bitte mit der Steuerberatung abstimmen.</p>`}</div>`
-+ (E.datev ? `<div class="card" style="max-width:720px;margin-top:14px"><div class="row"><h2 style="margin:0">DATEV-Export ${E.jahr}</h2><span class="sp"></span><a class="btn pri" href="/api/datev/${E.jahr}?datei" download>Buchungsstapel herunterladen</a></div>
++ (E.datev ? `<div class="card" style="max-width:960px;margin-top:14px"><div class="row"><h2 style="margin:0">DATEV-Export ${E.jahr}</h2><span class="sp"></span><a class="btn pri" href="/api/datev/${E.jahr}?datei" download>Buchungsstapel herunterladen</a></div>
 <p>${E.datev.anzahl} Buchungen · Einnahmen ${eur(E.datev.einnahmen_cent / 100)} · Ausgaben ${eur(E.datev.ausgaben_cent / 100)}</p>
 ${E.datev.hinweise.length ? `<ul class="hint">${E.datev.hinweise.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
 <p class="hint">Datei im DATEV-Format (Buchungsstapel) für die Steuerberatung: bezahlte Rechnungen nach Zahlungsdatum, aufgeteilt auf Honorare, Ausfallhonorare und Mahngebühren; Ausgaben wie oben. Belege (PDFs) sind nicht enthalten. Konten unter <a href="#einstellungen">Einstellungen</a> → DATEV.</p></div>` : '');
     }
+    const vorschau = a ? `<div class="belegpdf">${a.mime?.startsWith('image/') ? `<img src="/api/eingang/${a.id}/datei" alt="Beleg">` : `<iframe src="/api/eingang/${a.id}/datei#navpanes=0&view=FitH" title="Beleg-Vorschau"></iframe>`}</div>` : '';
     const summe = a?.posten?.reduce((s, p) => s + p.betrag_cent, 0) ?? 0;
-    return `${kopf}<div class="grid" style="grid-template-columns:${a ? 'minmax(0,3fr) minmax(320px,2fr)' : '1fr'}"><div class="card" style="min-width:0">
-<table class="stack"><thead><tr><th>Eingang</th><th>Von</th><th>Worum</th><th class="n">Betrag</th></tr></thead><tbody>${E.liste.map((r) => `<tr data-beleg="${r.id}" style="cursor:pointer${a?.id === r.id ? ';background:var(--mainbg)' : ''}"><td>${datum(r.rechnungsdatum || r.empfangen_am)}${r.status === 'bezahlt' ? ' <span class="st" style="--c:var(--ok)">bezahlt</span>' : ''}</td><td><b>${esc(r.lieferant || r.mail_absender || 'Upload')}</b>${r.rechnungsnummer ? `<br><span class="sub">Nr. ${esc(r.rechnungsnummer)}</span>` : ''}</td><td>${esc(r.beschreibung || r.mail_betreff || r.dateiname)}${VST[r.verarbeitung] ? `<br><span class="sub">${VST[r.verarbeitung]}</span>` : ''}${r.kategorien.length ? `<br><span class="sub">${esc([...new Set(r.kategorien.map((k) => k.kategorie))].join(' · '))}</span>` : ''}</td><td class="n">${r.brutto_cent != null ? eur(r.brutto_cent / 100) : '—'}</td></tr>`).join('') || `<tr><td colspan="4" class="sub">${E.tab === 'neu' ? 'Keine neuen Belege im Postfach.' : 'Keine Belege in dieser Ansicht.'}</td></tr>`}</tbody></table></div>
-${a ? `<div class="card" style="min-width:0"><div class="row"><h2 style="margin:0">${esc(a.lieferant || a.mail_absender || a.dateiname)}</h2><span class="sp"></span><button class="sm" data-belegzu title="Schließen">✕</button></div>
+    return `${kopf}<div><div class="card" style="min-width:0">
+<div class="row" style="flex-wrap:wrap;gap:6px;margin:0 0 10px">${[['', 'Alle'], ...Object.entries(BSTATUS).map(([k, [l]]) => [k, l])].map(([w, l]) => { const n = w ? E.liste.filter((r) => belegStatus(r) === w || (w === 'offen' && belegStatus(r) === 'faellig')).length : E.liste.length; return `<button data-belegfilter="${w}" class="sm${E.filter === w ? ' pri' : ''}">${l} (${n})</button>`; }).join('')}</div>
+<table class="stack"><thead><tr><th>Eingang</th><th>Von</th><th>Worum</th><th>Status</th><th class="n">Betrag</th></tr></thead><tbody>${E.liste.filter((r) => !E.filter || belegStatus(r) === E.filter || (E.filter === 'offen' && belegStatus(r) === 'faellig')).map((r) => `<tr data-beleg="${r.id}" style="cursor:pointer${a?.id === r.id ? ';background:var(--mainbg)' : ''}"><td>${datum(r.rechnungsdatum || r.empfangen_am)}</td><td><b>${esc(r.lieferant || r.mail_absender || 'Upload')}</b>${r.rechnungsnummer ? `<br><span class="sub">Nr. ${esc(r.rechnungsnummer)}</span>` : ''}</td><td>${esc(r.beschreibung || r.mail_betreff || r.dateiname)}${VST[r.verarbeitung] ? `<br><span class="sub">${VST[r.verarbeitung]}</span>` : ''}${r.kategorien.length ? `<br><span class="sub">${esc([...new Set(r.kategorien.map((k) => k.kategorie))].join(' · '))}</span>` : ''}</td><td>${(([l, c]) => `<span class="st" style="--c:${c}">${l}</span>`)(BSTATUS[belegStatus(r)])}${r.status === 'bezahlt' && r.bezahlt_am ? `<br><span class="sub">am ${datum(r.bezahlt_am)}</span>` : belegStatus(r) !== 'neu' && r.status === 'eingang' && r.faellig_am ? `<br><span class="sub">fällig ${datum(r.faellig_am)}</span>` : ''}</td><td class="n">${r.brutto_cent != null ? eur(r.brutto_cent / 100) : '—'}</td></tr>`).join('') || `<tr><td colspan="5" class="sub">Keine Belege in dieser Ansicht.</td></tr>`}</tbody></table></div>
+${a ? `<div class="pop on" data-belegpop><div class="dlg belegdlg" role="dialog" aria-modal="true"><div class="row"><h2 style="margin:0">${esc(a.lieferant || a.mail_absender || a.dateiname)}</h2><span class="sp"></span><button class="sm" data-belegzu title="Schließen">✕</button></div>
 <p class="sub">${a.mail_betreff ? `Betreff: ${esc(a.mail_betreff)}<br>` : ''}Eingegangen ${new Date(a.empfangen_am).toLocaleString('de-DE')} · <a href="/api/eingang/${a.id}/datei" target="_blank">${esc(a.dateiname || 'Beleg')} öffnen</a></p>
-${a.status === 'verworfen' || (a.status === 'neu' && a.verarbeitung === 'offen') ? `<p>Ist das eine Rechnung an die Praxis? Dann als Eingangsrechnung markieren – Gemini liest Betrag und Posten aus und ordnet sie den EÜR-Kategorien zu.</p><div class="row"><button class="pri" data-markieren="${a.id}">Als Eingangsrechnung markieren</button>${a.status === 'neu' ? '<button data-belegstatus="verworfen">Keine Rechnung (verwerfen)</button>' : ''}</div>` : `
+${a.status === 'verworfen' || (a.status === 'neu' && a.verarbeitung === 'offen') ? `<p>Ist das eine Rechnung an die Praxis? Dann als Eingangsrechnung markieren – Gemini liest Betrag und Posten aus und ordnet sie den EÜR-Kategorien zu.</p><div class="row"><button class="pri" data-markieren="${a.id}">Als Eingangsrechnung markieren</button>${a.status === 'neu' ? '<button data-belegstatus="verworfen">Keine Rechnung (verwerfen)</button>' : ''}</div><div class="belegunten"><div></div>${vorschau}</div>` : `
 ${a.status === 'neu' && a.verarbeitung === 'fertig' ? '<p class="hint"><b>Vorschlag von Gemini:</b> Angaben und Kategorien prüfen, bei Bedarf ändern und dann verbuchen.</p>' : ''}${['wartet', 'laeuft'].includes(a.verarbeitung) ? '<p class="hint">Gemini liest die Rechnung aus …</p>' : a.verarbeitung_hinweis ? `<p class="hint">${esc(a.verarbeitung_hinweis)}</p>` : ''}
-<form id="belegform" data-id="${a.id}"><div class="grid" style="gap:10px"><div><label for="b-l">Lieferant</label><input id="b-l" name="lieferant" value="${esc(a.lieferant || '')}"></div><div><label for="b-n">Rechnungsnummer</label><input id="b-n" name="rechnungsnummer" value="${esc(a.rechnungsnummer || '')}"></div></div>
+<form id="belegform" data-id="${a.id}"><h3 style="margin:4px 0">Posten und EÜR-Kategorien</h3>
+<table><thead><tr><th>Beschreibung</th><th class="n">Anzahl</th><th class="n">Brutto (€)</th><th>Kategorie</th><th></th></tr></thead><tbody id="postenliste">${a.posten.map(postenZeile).join('')}</tbody></table>
+<div class="row" style="margin-top:6px"><button type="button" class="sm" data-postenneu>+ Posten</button><span class="sp"></span><span class="sub" style="margin:0">Summe ${eur(summe / 100)}${a.brutto_cent != null && summe !== a.brutto_cent ? ` <b style="color:var(--unent)">· Differenz ${eur((a.brutto_cent - summe) / 100)}</b>` : ''}</span></div>
+<div class="belegunten"><div><h3 style="margin:0 0 4px">Rechnungsdaten</h3><div class="grid" style="gap:10px"><div><label for="b-l">Lieferant</label><input id="b-l" name="lieferant" value="${esc(a.lieferant || '')}"></div><div><label for="b-n">Rechnungsnummer</label><input id="b-n" name="rechnungsnummer" value="${esc(a.rechnungsnummer || '')}"></div></div>
 <div class="grid" style="gap:10px"><div><label for="b-d">Rechnungsdatum</label><input id="b-d" name="rechnungsdatum" type="date" value="${a.rechnungsdatum ? tagStr(new Date(a.rechnungsdatum)) : ''}"></div><div><label for="b-b">Betrag brutto (€)</label><input id="b-b" name="brutto" type="number" step="0.01" value="${a.brutto_cent != null ? (a.brutto_cent / 100).toFixed(2) : ''}"></div></div>
 <div class="grid" style="gap:10px"><div><label for="b-f">Fällig am</label><input id="b-f" name="faellig_am" type="date" value="${a.faellig_am ? tagStr(new Date(a.faellig_am)) : ''}"></div><div><label for="b-z">Bezahlt am</label><input id="b-z" name="bezahlt_am" type="date" value="${a.bezahlt_am ? tagStr(new Date(a.bezahlt_am)) : ''}"></div></div>
 <label for="b-t">Beschreibung</label><input id="b-t" name="beschreibung" value="${esc(a.beschreibung || '')}">
-<h3 style="margin:16px 0 4px">Posten und EÜR-Kategorien</h3>
-<table><thead><tr><th>Beschreibung</th><th class="n">Brutto (€)</th><th>Kategorie</th><th></th></tr></thead><tbody id="postenliste">${a.posten.map(postenZeile).join('')}</tbody></table>
-<div class="row" style="margin-top:6px"><button type="button" class="sm" data-postenneu>+ Posten</button><span class="sp"></span><span class="sub" style="margin:0">Summe ${eur(summe / 100)}${a.brutto_cent != null && summe !== a.brutto_cent ? ` <b style="color:var(--unent)">· Differenz ${eur((a.brutto_cent - summe) / 100)}</b>` : ''}</span></div>
-<div class="row" style="margin-top:14px;flex-wrap:wrap"><button type="button" data-neuauslesen="${a.id}" title="Kopfdaten und Posten neu von Gemini auslesen lassen">Neu auslesen</button>${a.status === 'neu' ? '<button type="button" data-belegstatus="verworfen">Keine Rechnung (verwerfen)</button><span class="sp"></span><button>Speichern</button><button class="pri" name="verbuchen" value="1">Verbuchen</button>' : `${a.status === 'bezahlt' ? '<button type="button" data-belegstatus="eingang">Wieder offen</button>' : '<button type="button" data-belegstatus="bezahlt">Als bezahlt markieren</button>'}<button type="button" data-belegstatus="verworfen">Verwerfen</button><span class="sp"></span><button class="pri">Speichern</button>`}</div></form>`}</div>` : ''}</div>`;
+<div class="row" style="margin-top:14px;flex-wrap:wrap"><button type="button" data-neuauslesen="${a.id}" title="Kopfdaten und Posten neu von Gemini auslesen lassen">Neu auslesen</button>${a.status === 'neu' ? '<button type="button" data-belegstatus="verworfen">Keine Rechnung (verwerfen)</button><span class="sp"></span><button>Speichern</button><button class="pri" name="verbuchen" value="1">Verbuchen</button>' : `${a.status === 'bezahlt' ? '<button type="button" data-belegstatus="eingang">Wieder offen</button>' : '<button type="button" data-belegstatus="bezahlt">Als bezahlt markieren</button>'}<button type="button" data-belegstatus="verworfen">Verwerfen</button><span class="sp"></span><button class="pri">Speichern</button>`}</div></div>${vorschau}</div></form>`}</div></div>` : ''}</div>`;
   },
 
   umsaetze() {
@@ -487,7 +492,7 @@ async function aktion(fn) {
   render();
 }
 
-const schliessen = () => pop.classList.remove('on');
+const schliessen = () => { pop.classList.remove('on'); dlg.classList.remove('breit'); };
 
 // Eigene Hinweis- und Rückfrage-Popups (statt alert/confirm); liegen über einem offenen Dialog
 function popup(text, { ja, nein, gefahr } = {}) {
@@ -570,11 +575,18 @@ function zahlerDialog(klientId, id) {
   pop.classList.add('on');
 }
 
-function therapieDialog(klientId, id) {
+const TPF = [['preis_cent', 'Preis'], ['ausfall_cent', 'Ausfall'], ['unentschuldigt_cent', 'Nicht erschienen']];
+async function therapieDialog(klientId, id) {
   const t = id ? TH.find((x) => x.id === id) : { bezeichnung: '', zahler_id: zahlerVon(klientId)[0]?.id, aktiv: true };
-  dlg.innerHTML = `<h2>${id ? 'Therapie bearbeiten' : 'Neue Therapie'}</h2><form id="thform" data-id="${id || ''}" data-klient="${klientId}">
-<label for="th-b">Therapieart</label><input id="th-b" name="bezeichnung" required list="th-arten" value="${esc(t.bezeichnung)}" placeholder="z. B. LRS-Therapie"><datalist id="th-arten">${['LRS-Therapie', 'Dyskalkulie-Therapie', 'Lerntherapie', 'Konzentrationstraining'].map((x) => `<option value="${x}">`).join('')}</datalist>
-<label for="th-z">Zahler</label><select id="th-z" name="zahler_id" required>${zahlerVon(klientId).map((z) => `<option value="${z.id}" ${z.id === t.zahler_id ? 'selected' : ''}>${esc(z.name)} (${esc(ZART[z.art] ?? z.art)})</option>`).join('')}</select>
+  const preise = id ? await api(`/therapien/${id}/preise`).catch(() => []) : [];
+  const tp = (a, f) => preise.find((p) => p.terminart_id === a.id)?.[f];
+  const euroW = (c) => (c / 100).toFixed(2);
+  dlg.classList.add('breit');
+  dlg.innerHTML = `<div class="row"><h2 style="margin:0">${id ? 'Therapie bearbeiten' : 'Neue Therapie'}</h2><span class="sp"></span><button type="button" class="sm" data-close title="Schließen">✕</button></div><form id="thform" data-id="${id || ''}" data-klient="${klientId}">
+<div class="grid" style="gap:14px;margin-top:6px"><div><label for="th-b">Therapieart</label><input id="th-b" name="bezeichnung" required list="th-arten" value="${esc(t.bezeichnung)}" placeholder="z. B. LRS-Therapie"></div><div><datalist id="th-arten">${['LRS-Therapie', 'Dyskalkulie-Therapie', 'Lerntherapie', 'Konzentrationstraining'].map((x) => `<option value="${x}">`).join('')}</datalist>
+<label for="th-z">Zahler</label><select id="th-z" name="zahler_id" required>${zahlerVon(klientId).map((z) => `<option value="${z.id}" ${z.id === t.zahler_id ? 'selected' : ''}>${esc(z.name)} (${esc(ZART[z.art] ?? z.art)})</option>`).join('')}</select></div></div>
+${TA.length ? `<section class="tpbox"><h3 style="margin:0 0 2px">Preise für diesen Klienten</h3><p class="sub" style="margin:0 0 10px">Leeres Feld = Preis der Terminart (darunter angegeben). Gilt für neue Termine und für schon geplante, noch nicht abgerechnete.</p>
+<table class="tpreise"><thead><tr><th>Terminart</th>${TPF.map(([, l]) => `<th class="n">${l} (€)</th>`).join('')}</tr></thead><tbody>${TA.map((a) => `<tr><td>${esc(a.name)}<br><span class="sub">${a.dauer_min} min</span></td>${TPF.map(([f, l]) => `<td><input name="tp-${a.id}-${f}" type="number" min="0" step="0.01" aria-label="${esc(a.name)}: ${l}" value="${tp(a, f) == null ? '' : euroW(tp(a, f))}" placeholder="${euroW(a[f]).replace('.', ',')}"><span class="sub">Art: ${eur(a[f] / 100)}</span></td>`).join('')}</tr>`).join('')}</tbody></table></section>` : ''}
 ${SATZ.some(([f]) => t[f] != null) ? `<fieldset style="border:1px solid var(--line);border-radius:8px;margin-top:12px;padding:4px 12px 12px"><legend class="sub" style="margin:0;padding:0 4px">Eigene Beträge – gelten nur noch für ältere Termine ohne Terminart (leer = Standard)</legend>
 <div class="grid" style="gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">${SATZ.map(([f, l]) => `<div><label for="th-${f}">${l}</label><input id="th-${f}" name="${f}" type="number" step="0.01" min="0" value="${t[f] == null ? '' : (t[f] / 100).toFixed(2)}" placeholder="${(EIN[f] / 100).toFixed(2).replace('.', ',')} € (Standard)"></div>`).join('')}</div></fieldset>` : ''}
 ${id ? `<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" name="aktiv" style="width:auto;min-height:0" ${t.aktiv ? 'checked' : ''}> Therapie läuft (abwählen, wenn sie beendet ist)</label>` : ''}
@@ -693,7 +705,8 @@ document.addEventListener('pointerup', () => {
 // ---------- Ereignisse ----------
 document.addEventListener('click', (e) => {
   if (e.target === pop) return schliessen();
-  const b = e.target.closest('[data-archive],[data-term],[data-set],[data-close],[data-send],[data-material],[data-go],[data-kl],[data-tab],[data-edit],[data-archive],[data-arch],[data-neutermin],[data-umonat],[data-zschritt],[data-zsetzen],[data-sammelversand],[data-vf],[data-woche],[data-loesch],[data-abruf],[data-re],[data-rest],[data-lauf],[data-abgleich],[data-mahnen],[data-mail],[data-zahler],[data-therapie],[data-zloesch],[data-mailtest],[data-refilter],[data-logoweg],[data-etab],[data-stab],[data-terminart],[data-tartweg],[data-eintab],[data-postfachtest],[data-beleg],[data-belegzu],[data-postfach],[data-markieren],[data-belegstatus],[data-neuauslesen],[data-postenneu],[data-postenweg]');
+  if (e.target.matches?.('[data-belegpop]')) { E.auswahl = null; return render(); } // Klick neben das Beleg-Popup schließt es
+  const b = e.target.closest('[data-archive],[data-term],[data-set],[data-close],[data-send],[data-material],[data-go],[data-kl],[data-tab],[data-edit],[data-archive],[data-arch],[data-neutermin],[data-umonat],[data-zschritt],[data-zsetzen],[data-sammelversand],[data-vf],[data-woche],[data-loesch],[data-abruf],[data-re],[data-rest],[data-lauf],[data-abgleich],[data-mahnen],[data-mail],[data-zahler],[data-therapie],[data-zloesch],[data-mailtest],[data-refilter],[data-logoweg],[data-etab],[data-stab],[data-terminart],[data-tartweg],[data-eintab],[data-postfachtest],[data-beleg],[data-belegzu],[data-postfach],[data-markieren],[data-belegstatus],[data-neuauslesen],[data-postenneu],[data-postenweg],[data-eurkat],[data-belegfilter]');
   if (!b) return;
   const d = b.dataset;
   if (d.term) { if (nachZug) return; return statusDialog(d.term); }
@@ -722,10 +735,12 @@ document.addEventListener('click', (e) => {
       .finally(() => { b.disabled = false; b.textContent = 'Postfach-Verbindung testen'; });
   }
   if (d.eintab) { E.tab = d.eintab; E.auswahl = null; return ladeEingang().then(render); }
-  if (d.beleg) return api(`/eingang/${d.beleg}`).then((r) => { E.auswahl = r; render(); eingangBeobachten(); });
+  if (d.beleg) return api(`/eingang/${d.beleg}`).then((r) => { E.auswahl = r; render(); eingangBeobachten(); const fokus = () => document.querySelector('#postenliste input')?.focus(); fokus(); document.querySelector('.belegpdf iframe')?.addEventListener('load', fokus, { once: true }); }); // PDF-Viewer zieht sonst den Fokus
+  if ('belegfilter' in d) { E.filter = d.belegfilter; return render(); }
+  if (d.eurkat) { E.offen.has(d.eurkat) ? E.offen.delete(d.eurkat) : E.offen.add(d.eurkat); return render(); }
   if ('belegzu' in d) { E.auswahl = null; return render(); }
   if ('postfach' in d) { E.abruf = true; render(); return api('/eingang/abruf', { methode: 'POST' }).then(({ neu }) => { hinweis(neu ? `${neu} neue(r) Beleg(e) übernommen.` : 'Keine neuen Belege im Postfach.'); }, (x) => hinweis(x.message)).finally(async () => { E.abruf = false; await ladeEingang(); render(); }); }
-  if (d.markieren) return aktion(async () => { await api(`/eingang/${d.markieren}/markieren`, { methode: 'POST' }); E.tab = 'eingang'; await ladeEingang(); eingangBeobachten(); });
+  if (d.markieren) return aktion(async () => { await api(`/eingang/${d.markieren}/markieren`, { methode: 'POST' }); E.tab = 'belege'; await ladeEingang(); eingangBeobachten(); });
   if (d.neuauslesen) return frage('Kopfdaten und Posten neu von Gemini auslesen lassen?\nVon Hand eingetragene Posten gehen verloren.', 'Neu auslesen', false).then((ok) => ok && aktion(async () => { E.auswahl = await api(`/eingang/${d.neuauslesen}/auslesen`, { methode: 'POST' }); await ladeEingang(); eingangBeobachten(); }));
   if (d.belegstatus) return aktion(async () => { E.auswahl = await api(`/eingang/${E.auswahl.id}`, { methode: 'PUT', daten: { status: d.belegstatus } }); if (d.belegstatus === 'verworfen') E.auswahl = null; await ladeEingang(); });
   if ('postenneu' in d) { document.getElementById('postenliste').insertAdjacentHTML('beforeend', postenZeile()); return; }
@@ -797,7 +812,7 @@ document.addEventListener('change', async (e) => {
   if (e.target.matches('[data-belegupload]') && e.target.files[0]) {
     const datei = e.target.files[0];
     const daten = await new Promise((ok, fehler) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = fehler; l.readAsDataURL(datei); });
-    return aktion(async () => { const r = await api('/eingang/upload', { methode: 'POST', daten: { dateiname: datei.name, daten } }); E.tab = 'eingang'; E.auswahl = { id: r.id }; await ladeEingang(); eingangBeobachten(); });
+    return aktion(async () => { const r = await api('/eingang/upload', { methode: 'POST', daten: { dateiname: datei.name, daten } }); E.tab = 'belege'; E.auswahl = { id: r.id }; await ladeEingang(); eingangBeobachten(); });
   }
   if (e.target.matches('[data-euerjahr]')) { E.jahr = +e.target.value; await ladeEingang(); return render(); }
   if (e.target.matches('[data-zeitraum]')) { R.zeitraum = e.target.value; R.auswahl = null; R.auswahlIds.clear(); return render(); }
@@ -837,8 +852,12 @@ document.addEventListener('submit', (e) => {
     const w = Object.fromEntries(new FormData(f));
     const daten = { bezeichnung: w.bezeichnung.trim(), zahler_id: +w.zahler_id, ...Object.fromEntries(SATZ.map(([n]) => [n, centAusEingabe(w[n])])) };
     if (f.dataset.id) daten.aktiv = 'aktiv' in w;
+    const preise = TA.map((a) => ({ terminart_id: a.id, ...Object.fromEntries(TPF.map(([n]) => [n, centAusEingabe(w[`tp-${a.id}-${n}`])])) }));
     schliessen();
-    return aktion(() => (f.dataset.id ? api(`/therapien/${f.dataset.id}`, { methode: 'PUT', daten }) : api('/therapien', { methode: 'POST', daten: { ...daten, klient_id: +f.dataset.klient } })));
+    return aktion(async () => {
+      const th = f.dataset.id ? await api(`/therapien/${f.dataset.id}`, { methode: 'PUT', daten }) : await api('/therapien', { methode: 'POST', daten: { ...daten, klient_id: +f.dataset.klient } });
+      if (TA.length) await api(`/therapien/${th.id}/preise`, { methode: 'PUT', daten: { preise } });
+    });
   }
   if (f.id === 'konfform') {
     const daten = {};
@@ -853,11 +872,11 @@ document.addEventListener('submit', (e) => {
     const w = Object.fromEntries(new FormData(f));
     const verbuchen = e.submitter?.name === 'verbuchen';
     const kopf = { lieferant: w.lieferant.trim(), rechnungsnummer: w.rechnungsnummer.trim(), rechnungsdatum: w.rechnungsdatum, faellig_am: w.faellig_am, bezahlt_am: w.bezahlt_am, beschreibung: w.beschreibung.trim(), brutto_cent: centAusEingabe(w.brutto) };
-    const posten = [...f.querySelectorAll('[data-posten]')].map((z) => ({ beschreibung: z.querySelector('[data-p=beschreibung]').value.trim(), betrag_cent: centAusEingabe(z.querySelector('[data-p=betrag]').value) ?? 0, kategorie: z.querySelector('[data-p=kategorie]').value }));
+    const posten = [...f.querySelectorAll('[data-posten]')].map((z) => ({ beschreibung: z.querySelector('[data-p=beschreibung]').value.trim(), menge: Math.max(1, parseInt(z.querySelector('[data-p=menge]').value, 10) || 1), betrag_cent: centAusEingabe(z.querySelector('[data-p=betrag]').value) ?? 0, kategorie: z.querySelector('[data-p=kategorie]').value }));
     return aktion(async () => {
       await api(`/eingang/${f.dataset.id}`, { methode: 'PUT', daten: kopf });
       E.auswahl = await api(`/eingang/${f.dataset.id}/posten`, { methode: 'PUT', daten: { posten } });
-      if (verbuchen) { await api(`/eingang/${f.dataset.id}/markieren`, { methode: 'POST' }); E.tab = 'eingang'; }
+      if (verbuchen) { await api(`/eingang/${f.dataset.id}/markieren`, { methode: 'POST' }); E.tab = 'belege'; }
       await ladeEingang(); hinweis(verbuchen ? 'Verbucht.' : 'Gespeichert.');
     });
   }
@@ -909,7 +928,7 @@ addEventListener('hashchange', async () => {
   render();
 });
 addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') schliessen();
+  if (e.key === 'Escape') { schliessen(); if (E.auswahl && document.querySelector('[data-belegpop]')) { E.auswahl = null; render(); } }
   if (e.key === 'Enter' && e.target.matches?.('.kl-zeile[data-kl]')) e.target.click(); // Klientenzeile per Tastatur öffnen
 });
 

@@ -189,7 +189,7 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     const zeilen = posten.map((p, i) => {
       if (!KATEGORIE_NAMEN.includes(p.kategorie)) throw Object.assign(new Error(`Unbekannte Kategorie ${p.kategorie}`), { status: 400, expose: true });
       if (!Number.isInteger(p.betrag_cent)) throw Object.assign(new Error('Betrag fehlt'), { status: 400, expose: true });
-      return { rechnung_id: id, pos: i, beschreibung: String(p.beschreibung || 'Position').slice(0, 250), betrag_cent: p.betrag_cent, kategorie: p.kategorie, von_hand: true };
+      return { rechnung_id: id, pos: i, beschreibung: String(p.beschreibung || 'Position').slice(0, 250), menge: Number.isInteger(p.menge) && p.menge > 0 ? p.menge : 1, betrag_cent: p.betrag_cent, kategorie: p.kategorie, von_hand: true };
     });
     await knex.transaction(async (trx) => {
       await trx('eingangsrechnung_posten').where({ rechnung_id: id }).del();
@@ -218,8 +218,13 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     const ohne = await knex('eingangsrechnungen as e').whereIn('e.status', ['eingang', 'bezahlt']).whereRaw('extract(year from ?) = ?', [datum, jahr])
       .whereNotExists(knex('eingangsrechnung_posten as p').whereRaw('p.rechnung_id = e.id')).count({ n: '*' }).first();
     const summe = Object.fromEntries(zeilen.map((z) => [z.kategorie, { summe_cent: Number(z.summe_cent), anzahl: Number(z.anzahl) }]));
+    // Einzelposten je Kategorie für die Aufschlüsselung: Verkäufer, Datum, Anzahl, Betrag
+    const einzeln = await knex('eingangsrechnung_posten as p').join('eingangsrechnungen as e', 'e.id', 'p.rechnung_id')
+      .whereIn('e.status', ['eingang', 'bezahlt']).whereRaw('extract(year from ?) = ?', [datum, jahr])
+      .select('p.id', 'p.kategorie', 'p.beschreibung', 'p.menge', 'p.betrag_cent', 'e.id as rechnung_id', 'e.lieferant', 'e.mail_absender', 'e.rechnungsnummer', 'e.status', 'e.rechnungsdatum', 'e.bezahlt_am', { datum })
+      .orderBy([{ column: 'datum' }, { column: 'p.rechnung_id' }, { column: 'p.pos' }]);
     return {
-      jahr, ohne_kategorie: Number(ohne.n),
+      jahr, ohne_kategorie: Number(ohne.n), posten: einzeln,
       kategorien: KATEGORIE_NAMEN.map((k) => ({ kategorie: k, summe_cent: summe[k]?.summe_cent ?? 0, anzahl: summe[k]?.anzahl ?? 0 })),
       gesamt_cent: zeilen.reduce((a, z) => a + Number(z.summe_cent), 0),
     };
