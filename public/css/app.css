@@ -175,3 +175,13 @@ table.einzeilig td:last-child{width:1%}
 .kattab{width:100%}.kattab td{padding:4px 6px 4px 0}.kattab input{min-height:0;padding:5px 7px}.kattab td:nth-child(2) input{width:100%}
 .kattab .katgruppe th{padding-top:16px;text-align:left;font-size:14px}.kattab tr.inaktiv input:not([type=checkbox]){opacity:.5}
 .kattab .aktivspalte{background:var(--mainbg)}
+
+/* Einrichtung eines Bankkontos (System → Bankkonten) */
+.bk-leiste { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 14px; flex-wrap: wrap; counter-reset: bk; }
+.bk-leiste li { counter-increment: bk; font-size: 13px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--line); opacity: .6; }
+.bk-leiste li::before { content: counter(bk) ". "; }
+.bk-leiste li.on { opacity: 1; border-color: var(--main); font-weight: 600; }
+.bk-leiste li.ok { opacity: 1; }
+.bk-leiste li.ok::before { content: "✓ "; }
+.bk-wahl { display: flex; gap: 8px; align-items: center; padding: 6px 0; font-weight: 400; }
+.bk-wahl input { width: auto; min-height: 0; }

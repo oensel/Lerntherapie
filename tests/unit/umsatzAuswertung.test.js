@@ -31,3 +31,9 @@ test('Kontoverlauf rückwärts vom Schlusssaldo', () => {
   ]);
   assert.equal(kontoverlauf(U, null, null), null);
 });
+
+test('gesamtSaldo summiert die Konten zum ältesten Saldodatum', async () => {
+  const { gesamtSaldo } = await import('../../src/services/umsatzAuswertung.js');
+  assert.deepEqual(gesamtSaldo([{ saldo_cent: '100', saldo_datum: '2026-11-27' }, { saldo_cent: 50, saldo_datum: '2026-11-25' }, { saldo_cent: null }]), { saldo_cent: 150, saldo_datum: '2026-11-25' });
+  assert.deepEqual(gesamtSaldo([]), { saldo_cent: null, saldo_datum: null });
+});

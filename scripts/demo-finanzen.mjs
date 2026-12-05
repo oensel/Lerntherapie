@@ -152,7 +152,9 @@ for (const r of nachAlter.filter((x) => x._umsatz)) {
 
 // 5. Kontostand: Anfangsbestand + alle Umsätze, Stand heute
 const saldo = 1200000 + umsaetze.reduce((a, u) => a + u.betrag_cent, 0);
-await knex('fints_zustand').where({ id: 1 }).update({ saldo_cent: saldo, saldo_datum: tagStr(heute), letzter_erfolg: knex.fn.now(), letzter_abruf: knex.fn.now(), letzter_fehler: null });
+// Demo-Konto ohne echten Zugang (inaktiv, wird nicht abgerufen)
+const demo = { name: 'Praxiskonto (Demo)', url: '-', blz: '-', benutzer: '-', konto: IBAN, aktiv: false, saldo_cent: saldo, saldo_datum: tagStr(heute), letzter_erfolg: knex.fn.now(), letzter_abruf: knex.fn.now(), letzter_fehler: null };
+if (await knex('bankzugaenge').where({ konto: IBAN }).first()) await knex('bankzugaenge').where({ konto: IBAN }).update(demo); else await knex('bankzugaenge').insert(demo);
 
 const st = await knex('rechnungen').select('status').count({ n: '*' }).groupBy('status');
 console.log(`Angelegt: ${termine.length} Termine, ${rechnungen.length} Rechnungen (${st.map((s) => `${s.n} ${s.status}`).join(', ')}), ${umsaetze.length} Umsätze, Kontostand ${(saldo / 100).toFixed(2)} €`);

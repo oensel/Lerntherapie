@@ -1,4 +1,23 @@
 {
   "version": "0.0.1",
-  "configurations": [{ "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 3000 }]
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "webmailer",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd /d D:\\workspace\\Lerntherapie-webmailer && set PORT=3001&& set DB_NAME=lerntherapie_webmailer&& set FINTS_ZEITPLAN=aus&& set RECHNUNG_ZEITPLAN=aus&& node --env-file=D:\\workspace\\Lerntherapie\\.env src/app.js"
+      ],
+      "port": 3001
+    }
+  ]
 }

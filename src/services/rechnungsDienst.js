@@ -1,5 +1,5 @@
-import { LAUFTAG, mahnEinstellungen, naechsteMahnstufe, neueMahnung, BERECHNET, monatsGrenzen, positionen, saetze, naechsteNummer, empfaengerText, passendeRechnung, vormonat, tagStr } from './rechnungsLogik.js';
-import { starteTagesplan, uhrzeitenAus, zeitplanAn } from './zeitplan.js';
+import { mahnEinstellungen, naechsteMahnstufe, neueMahnung, BERECHNET, monatsGrenzen, positionen, saetze, naechsteNummer, empfaengerText, passendeRechnung, vormonat, tagStr } from './rechnungsLogik.js';
+import { starteTagesplan, uhrzeitenAus, laufTagAus } from './zeitplan.js';
 
 const ZAHLUNGSZIEL_TAGE = 14;
 
@@ -118,11 +118,11 @@ export function erstelleRechnungsDienst(knex, { env = process.env, werte = async
     });
   }
 
-  // Täglich 06:00; am 3. des Monats Rechnungen für den Vormonat (Rechnungsausgang), danach ggf. automatischer Versand.
+  // Täglich 06:00; am eingestellten Tag (RECHNUNG_ZEITPLAN, Standard 3.) Rechnungen für den Vormonat (Rechnungsausgang), danach ggf. automatischer Versand.
   // Abgleich nach jedem FinTS-Abruf.
   function starteZeitplan({ nachLauf } = {}) {
     return starteTagesplan('Rechnungslauf', async () => uhrzeitenAus((await werte()).RECHNUNG_LAUFZEIT, ['06:00']), async () => {
-      if (new Date().getDate() !== LAUFTAG || !zeitplanAn((await werte()).RECHNUNG_ZEITPLAN)) return;
+      if (new Date().getDate() !== laufTagAus((await werte()).RECHNUNG_ZEITPLAN)) return;
       try {
         const erstellt = await lauf(vormonat());
         if (nachLauf) await nachLauf(erstellt);

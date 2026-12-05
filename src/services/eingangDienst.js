@@ -1,3 +1,4 @@
+import { eingangMinutenAus } from './zeitplan.js';
 // Rechnungseingang (Vorbild Dojo Pro): eigenes IMAP-Postfach für eingehende Rechnungen abrufen, Belege als „neu“ ablegen,
 // nach dem Markieren als Eingangsrechnung mit Gemini auslesen und die Posten auf EÜR-Kategorien verteilen.
 // Zugangsdaten kommen bei jeder Verwendung aus `werte()` (konfigDienst): RECHNUNG_IMAP_*, GEMINI_MODELL; GEMINI_API_KEY nur aus der .env (process.env).
@@ -241,17 +242,22 @@ export function erstelleEingangDienst(knex, { werte = async () => process.env, i
     return Number(r.n);
   }
 
-  /** Postfach alle 15 Minuten abrufen, wenn eingerichtet; beim Start hängengebliebene Aufträge wieder einreihen. */
+  /** Postfach alle EINGANG_ZEITPLAN Minuten abrufen (Standard 15, 'aus' = nur manuell); der Abstand wird nach jedem Lauf neu gelesen.
+   *  Beim Start hängengebliebene Aufträge wieder einreihen. */
   function starteZeitplan() {
     knex('eingangsrechnungen').whereIn('verarbeitung', ['wartet', 'laeuft']).pluck('id').then((ids) => ids.forEach(einreihen)).catch(() => {});
+    let t;
     const lauf = async () => {
-      const env = await werte();
-      if (!env.RECHNUNG_IMAP_HOST || String(env.EINGANG_ZEITPLAN ?? '').trim().toLowerCase() === 'aus') return;
-      try { const { neu } = await postfach(); if (neu) console.log(`Rechnungspostfach: ${neu} neue Belege`); } catch (e) { console.error('Rechnungspostfach:', e.message); }
+      let min = 15;
+      try {
+        const env = await werte();
+        min = eingangMinutenAus(env.EINGANG_ZEITPLAN);
+        if (env.RECHNUNG_IMAP_HOST && min) { const { neu } = await postfach(); if (neu) console.log(`Rechnungspostfach: ${neu} neue Belege`); }
+      } catch (f) { console.error('Rechnungspostfach:', f.message); }
+      t = setTimeout(lauf, (min || 15) * 60 * 1000); t.unref?.();
     };
-    const t = setInterval(lauf, 15 * 60 * 1000); t.unref();
     lauf();
-    return { stopp: () => clearInterval(t) };
+    return { stopp: () => clearTimeout(t) };
   }
 
   const testen = async () => (io.postfachTest ?? postfachTesten)(await werte());

@@ -19,6 +19,22 @@ export function naechsterZeitpunkt(uhrzeiten, jetzt = new Date()) {
 // Schalter für automatische Abläufe (FINTS_ZEITPLAN, RECHNUNG_ZEITPLAN, EINGANG_ZEITPLAN): nur 'aus' schaltet ab
 export const zeitplanAn = (wert) => String(wert ?? '').trim().toLowerCase() !== 'aus';
 
+// Tag des Rechnungslaufs aus RECHNUNG_ZEITPLAN: 'aus' = keiner (null), 1-28 = Tag des Monats, sonst ('an', leer) der 3.
+export function laufTagAus(wert) {
+  const w = String(wert ?? '').trim().toLowerCase();
+  if (w === 'aus') return null;
+  const n = Number(w);
+  return w && Number.isInteger(n) && n >= 1 && n <= 28 ? n : 3;
+}
+
+// Abrufabstand des Rechnungspostfachs in Minuten aus EINGANG_ZEITPLAN: 'aus' = nur manuell (null), Zahl = Minuten, sonst 15
+export function eingangMinutenAus(wert) {
+  const w = String(wert ?? '').trim().toLowerCase();
+  if (w === 'aus') return null;
+  const n = Number(w);
+  return w && Number.isInteger(n) && n >= 1 && n <= 1440 ? n : 15;
+}
+
 // Gültige Uhrzeiten aus einem Text wie '08:00, 16:00'; ungültige fallen weg, leer = `standard`
 export function uhrzeitenAus(text, standard) {
   const z = String(text ?? '').split(',').map((s) => s.trim()).filter((s) => /^([01]?\d|2[0-3]):[0-5]\d$/.test(s));

@@ -6,6 +6,7 @@ import { knex } from './db.js';
 import { getKlientenRoutes } from './routes/klientenRoutes.js';
 import { getTermineRoutes } from './routes/termineRoutes.js';
 import { getUmsaetzeRoutes } from './routes/umsaetzeRoutes.js';
+import { getBankRoutes } from './routes/bankRoutes.js';
 import { erstelleUmsatzDienst } from './services/umsatzDienst.js';
 import { getRechnungenRoutes } from './routes/rechnungenRoutes.js';
 import { erstelleRechnungsDienst } from './services/rechnungsDienst.js';
@@ -52,6 +53,7 @@ export function erstelleApp(db, {
   app.use('/api/termine', getTermineRoutes(db));
   app.use('/api/terminarten', getTerminartenRoutes(db));
   app.use('/api/umsaetze', getUmsaetzeRoutes(db, umsatzDienst));
+  app.use('/api/bank', getBankRoutes(umsatzDienst));
   app.use('/api/einstellungen', getEinstellungenRoutes(db));
   app.use('/api/konfiguration', getKonfigRoutes(konfig));
   app.use('/api/zahler', getZahlerRoutes(db));

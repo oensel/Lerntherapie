@@ -11,21 +11,18 @@ export const FELDER = {
   ],
   // Mail-Zugänge (SMTP/IMAP, Rechnungspostfach) stehen in den E-Mail-Konten (mailkonten, postDienst);
   // Gemini (GEMINI_API_KEY, GEMINI_MODELL) nur in der .env
-  fints: [
-    ['FINTS_URL', 'FinTS-Adresse der Bank'], ['FINTS_BLZ', 'Bankleitzahl'], ['FINTS_BENUTZER', 'Anmeldename / Legitimations-ID'],
-    ['FINTS_KUNDEN_ID', 'Kunden-ID (falls abweichend)'], ['FINTS_PIN', 'PIN', true], ['FINTS_KONTO', 'Konto (IBAN, falls mehrere)'],
-    ['FINTS_TAN_MEDIUM', 'pushTAN-Gerät'], ['FINTS_PRODUKT_ID', 'FinTS-Produkt-ID'],
-    ['FINTS_ABRUFZEITEN', 'Abrufzeiten der Kontoumsätze (z. B. 08:00, 16:00)'],
-  ],
-  // Automatische Abläufe: an | aus (leer = an)
+  // Bankkonten per FinTS stehen in `bankzugaenge` (umsatzDienst); FINTS_PRODUKT_ID nur in der .env
+  // Automatische Abläufe: RECHNUNG_ZEITPLAN aus | Tag 1-28 (leer/an = 3), FINTS_ZEITPLAN an | aus mit FINTS_ABRUFZEITEN,
+  // EINGANG_ZEITPLAN aus | Minuten (leer/an = 15)
   zeitplaene: [
-    ['RECHNUNG_ZEITPLAN', 'Rechnungslauf am 3. des Monats'],
+    ['RECHNUNG_ZEITPLAN', 'Rechnungslauf'],
+    ['RECHNUNG_LAUFZEIT', 'Uhrzeit des Rechnungslaufs'],
     ['FINTS_ZEITPLAN', 'Kontoumsätze per FinTS abrufen'],
-    ['EINGANG_ZEITPLAN', 'Rechnungspostfach alle 15 Minuten abrufen'],
+    ['FINTS_ABRUFZEITEN', 'Kontoumsätze per FinTS abrufen'],
+    ['EINGANG_ZEITPLAN', 'Rechnungspostfach abrufen'],
   ],
-  // Rechnungslauf und Mahnwesen (leer = Standard)
+  // Mahnwesen (leer = Standard)
   mahnwesen: [
-    ['RECHNUNG_LAUFZEIT', 'Uhrzeit des Rechnungslaufs (Standard 06:00)'],
     ['MAHN_KARENZ_TAGE', 'Tage nach Fälligkeit bzw. Mahnfrist bis zur nächsten Mahnstufe (Standard 7)'],
     ['MAHN_FRIST_TAGE', 'Neue Zahlungsfrist je Mahnung in Tagen (Standard 10)'],
     ['MAHN_GEBUEHR_2_CENT', 'Gebühr für die Mahnung (Stufe 2) in Euro'],
@@ -38,6 +35,8 @@ export const FELDER = {
 };
 const ALLE = Object.values(FELDER).flat();
 const GEHEIM = new Set(ALLE.filter(([, , g]) => g).map(([k]) => k));
+// Server-Einstellungen, die nie aus der Datenbank kommen
+const NUR_ENV = new Set(['FINTS_PRODUKT_ID', 'GEMINI_API_KEY', 'GEMINI_MODELL', 'GEHEIM_SCHLUESSEL']);
 const ERLAUBT = new Set(ALLE.map(([k]) => k));
 // Prüfung der Werte mit festem Format (leer ist immer erlaubt = Standard). Gebühren werden in Cent gespeichert.
 const UHRZEITEN = /^([01]?\d|2[0-3]):[0-5]\d(\s*,\s*([01]?\d|2[0-3]):[0-5]\d)*$/;
@@ -45,7 +44,9 @@ const tage = (w) => (w && !/^\d{1,3}$/.test(w) ? 'Tage als ganze Zahl angeben' :
 const cent = (w) => (w && !/^\d{1,6}$/.test(w) ? 'Gebühr als Betrag in Cent angeben' : null);
 const schalter = (w) => (w && !['an', 'aus'].includes(w) ? 'Schalter: an oder aus' : null);
 const PRUEFUNG = {
-  RECHNUNG_ZEITPLAN: schalter, FINTS_ZEITPLAN: schalter, EINGANG_ZEITPLAN: schalter,
+  RECHNUNG_ZEITPLAN: (w) => (w && !['an', 'aus'].includes(w) && !/^([1-9]|1\d|2[0-8])$/.test(w) ? 'Rechnungslauf: aus oder Tag 1 bis 28' : null),
+  FINTS_ZEITPLAN: schalter,
+  EINGANG_ZEITPLAN: (w) => (w && !['an', 'aus'].includes(w) && !(/^\d{1,4}$/.test(w) && +w >= 1 && +w <= 1440) ? 'Postfach: aus oder Minuten 1 bis 1440' : null),
   RECHNUNG_LAUFZEIT: (w) => (w && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(w) ? 'Uhrzeit im Format HH:MM angeben' : null),
   FINTS_ABRUFZEITEN: (w) => (w && !UHRZEITEN.test(w) ? 'Abrufzeiten im Format HH:MM, durch Komma getrennt' : null),
   MAHN_KARENZ_TAGE: tage, MAHN_FRIST_TAGE: tage, MAHN_GEBUEHR_2_CENT: cent, MAHN_GEBUEHR_3_CENT: cent,
@@ -79,6 +80,7 @@ export function erstelleKonfigDienst(knex, { env = process.env } = {}) {
     const zeilen = await knex('konfiguration').select('schluessel', 'wert');
     const aus = { ...env };
     for (const { schluessel: k, wert } of zeilen) {
+      if (NUR_ENV.has(k)) continue;
       if (!GEHEIM.has(k)) { aus[k] = wert; continue; }
       if (!key) continue;
       try { aus[k] = entschluesseln(wert, key); } catch { /* falscher Schlüssel: .env-Wert bleibt */ }

@@ -38,3 +38,12 @@ export function kontoverlauf(umsaetze, saldo_cent, saldo_datum) {
   }
   return aus.reverse();
 }
+
+// Kontostand über alle Bankkonten: Summe der bekannten Salden, Datum = ältestes Saldodatum (bis dahin sind alle Salden gültig;
+// spätere Buchungen fließen im Kontoverlauf nicht ein). Ohne bekannten Saldo: null.
+export function gesamtSaldo(konten) {
+  const mit = (konten ?? []).filter((k) => k.saldo_cent != null && k.saldo_datum);
+  if (!mit.length) return { saldo_cent: null, saldo_datum: null };
+  const t = (d) => (typeof d === 'string' ? d.slice(0, 10) : tag(d));
+  return { saldo_cent: mit.reduce((a, k) => a + Number(k.saldo_cent), 0), saldo_datum: mit.map((k) => t(k.saldo_datum)).sort()[0] };
+}

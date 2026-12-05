@@ -27,6 +27,7 @@ const plusTage = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); 
 const monatName = (d) => d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 
 import { erstellePost } from './post.js';
+import { erstelleBank } from './bank.js';
 
 async function api(pfad, { methode = 'GET', daten } = {}) {
   const r = await fetch('/api' + pfad, {
@@ -63,7 +64,8 @@ function zeitraumSchritt(z, n) {
 }
 const reImMonat = () => (R.zeitraum ? RE.filter((r) => imZeitraum(r.leistungsmonat, R.zeitraum)) : RE);
 const laufzeit = () => EIN?.laufzeit || '06:00';
-const naechsterLauf = () => { const [h, m] = laufzeit().split(':').map(Number); const j = new Date(), d = new Date(j.getFullYear(), j.getMonth(), 3, h, m); if (d <= j) d.setMonth(d.getMonth() + 1); return d; };
+const lauftag = () => (EIN && 'lauftag' in EIN ? EIN.lauftag : 3); // null = kein automatischer Lauf
+const naechsterLauf = () => { if (!lauftag()) return null; const [h, m] = laufzeit().split(':').map(Number); const j = new Date(), d = new Date(j.getFullYear(), j.getMonth(), lauftag(), h, m); if (d <= j) d.setMonth(d.getMonth() + 1); return d; };
 const R = { zeitraum: '', auswahlIds: new Set(), filter: 'ausgang', monat: null, vorschau: null, auswahl: null, mahn: [] };
 const monatVon = (d) => tagStr(d).slice(0, 7);
 const vormonatStr = () => { const d = new Date(); return monatVon(new Date(d.getFullYear(), d.getMonth() - 1, 1)); };
@@ -259,7 +261,7 @@ const V = {
     return `<h1>${gruss}</h1><p class="sub">${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${heuteT.length === 1 ? "1 Termin" : heuteT.length + " Termine"} heute</p>
 <div class="grid"><div class="card"><h2>Heute</h2>${heuteT.map((t) => `<div class="rem"><div class="days" style="font-size:16px">${ft(t.d)}</div><div><b>${esc(kl(t.k).name)}</b><br>${st(t.s)}</div><button data-term="${t.id}">Status</button></div>`).join('') || '<p class="sub">Heute keine Termine.</p>'}</div>
 <div class="card"><h2>Aufgaben</h2>${aufgaben.join('') || '<p class="sub">Keine offenen Aufgaben.</p>'}
-<h2 style="margin-top:20px">Nächster Rechnungslauf</h2><p style="margin:0">${lauf.toLocaleDateString('de-DE', { weekday: 'long' })}, <b>${datum(lauf)}, ${laufzeit()} Uhr</b> – für den Vormonat${EIN.autoversand ? ', Versand automatisch' : ', danach Prüfung im Rechnungsausgang'}.<br><span class="sub">Vorschau: ${abrechenbar} Rechnungen</span></p><button data-go="rechnungen" style="margin-top:10px">Vorschau ansehen</button></div></div>`;
+<h2 style="margin-top:20px">Nächster Rechnungslauf</h2><p style="margin:0">${!lauf ? '<b>Kein automatischer Lauf</b> – Rechnungen werden manuell erstellt.' : `${lauf.toLocaleDateString('de-DE', { weekday: 'long' })}, <b>${datum(lauf)}, ${laufzeit()} Uhr</b> – für den Vormonat${EIN.autoversand ? ', Versand automatisch' : ', danach Prüfung im Rechnungsausgang'}.`}<br><span class="sub">Vorschau: ${abrechenbar} Rechnungen</span></p><button data-go="rechnungen" style="margin-top:10px">Vorschau ansehen</button></div></div>`;
   },
 
   kalender() {
@@ -383,8 +385,8 @@ ${R.filter !== 'erstellen' ? `<div class="row" style="margin:0 0 8px;flex-wrap:w
 
   system() {
     const reiter = ['konten', 'fints'].includes(V._stab) ? V._stab : 'konten';
-    return `<h1>System</h1><p class="sub">Technische Verbindungen: Mailserver, Rechnungspostfach und Bankzugang.</p>
-<div class="tabs">${[['konten', 'E-Mail-Konten'], ['fints', 'Bank (FinTS)']].map(([i, l]) => `<button data-stab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>${reiter === 'konten' ? POST.kontenReiter() : konfFormular(reiter)}`;
+    return `<h1>System</h1><p class="sub">Technische Verbindungen: Mailserver, Rechnungspostfach und Bankkonten.</p>
+<div class="tabs">${[['konten', 'E-Mail-Konten'], ['fints', 'Bankkonten (FinTS)']].map(([i, l]) => `<button data-stab="${i}" class="${reiter === i ? 'on' : ''}">${l}</button>`).join('')}</div>${reiter === 'konten' ? POST.kontenReiter() : BANK.reiter()}`;
   },
 
   einstellungen() {
@@ -396,10 +398,8 @@ ${R.filter !== 'erstellen' ? `<div class="row" style="margin:0 0 8px;flex-wrap:w
 ${reiter === 'terminarten' ? `<div class="card"><table class="stack einzeilig"><thead><tr><th>Terminart</th><th class="n">Übliche Dauer</th><th class="n">Preis</th><th class="n">je Stunde</th><th class="n">Ausfall (&lt; 24 h)</th><th class="n">Nicht erschienen</th><th></th></tr></thead><tbody>${TA.map((a) => `<tr><td data-l="Terminart"><b>${esc(a.name)}</b></td><td class="n" data-l="Übliche Dauer">${a.dauer_min} min</td><td class="n" data-l="Preis">${eur(a.preis_cent / 100)}</td><td class="n sub" data-l="je Stunde">${jeStunde(a)}</td><td class="n" data-l="Ausfall">${eur(a.ausfall_cent / 100)}</td><td class="n" data-l="Nicht erschienen">${eur(a.unentschuldigt_cent / 100)}</td><td class="n"><button class="sm" data-terminart="${a.id}">Ändern</button>${TA.length > 1 ? ` <button class="sm" data-tartweg="${a.id}">Entfernen</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="7" class="sub">Noch keine Terminarten.</td></tr>'}</tbody></table>
 <div class="row" style="margin-top:10px"><span class="sp"></span><button class="pri" data-terminart="0">Neue Terminart</button></div>
 </div>`
-: reiter === 'rechnungslauf' ? `<form class="card" id="avform" style="max-width:620px"><h2 style="margin-top:0">Monatlicher Rechnungslauf</h2><p>Am <b>3. jedes Monats um ${laufzeit()} Uhr</b> werden die Rechnungen für den Vormonat erstellt (nächster Lauf: ${datum(naechsterLauf())}).</p>
-<label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px"><input type="checkbox" name="autoversand" ${EIN.autoversand ? 'checked' : ''} style="width:auto;min-height:0;margin-top:3px"><span><b>Rechnungen automatisch per E-Mail versenden</b><br><span class="sub" style="margin:0">Direkt nach dem Lauf geht jede Rechnung mit dem Standardtext an die E-Mail-Adresse des Zahlers. Ausgeschaltet bleiben sie im Rechnungsausgang, bis du sie geprüft und gesendet hast.</span></span></label>
-<p class="hint">Rechnungen ohne E-Mail-Adresse oder bei einem Versandfehler bleiben immer im Rechnungsausgang. Der Versand braucht ein E-Mail-Konto mit dem Schalter Rechnungsversand (System → E-Mail-Konten).</p>
-<div class="row"><span class="sp"></span><button class="pri">Speichern</button></div></form>`
+: reiter === 'rechnungslauf' ? `<div class="card" style="max-width:620px"><h2 style="margin-top:0">Monatlicher Rechnungslauf</h2>${lauftag() ? `<p>Am <b>${lauftag()}. jedes Monats um ${laufzeit()} Uhr</b> werden die Rechnungen für den Vormonat erstellt (nächster Lauf: ${datum(naechsterLauf())}).</p>` : '<p>Der automatische Rechnungslauf ist unten unter Automatische Abläufe abgeschaltet.</p>'}
+<p style="margin:0">${EIN.autoversand ? 'Danach werden die Rechnungen automatisch per E-Mail versendet.' : 'Danach bleiben die Rechnungen zur Prüfung im Rechnungsausgang.'}</p></div>`
 + `<div style="margin-top:14px">${konfFormular('zeitplaene')}</div><div style="margin-top:14px">${konfFormular('mahnwesen')}</div>`
 : reiter === 'datev' ? `${konfFormular(reiter)}${kategorienFormular()}` : konfFormular(reiter)}`;
   },
@@ -483,9 +483,29 @@ const kategorienFormular = () => {
 ${KATART.map(([art, titel]) => `<tbody><tr class="katgruppe"><th colspan="5">${titel}${art !== 'geldkonto' ? ` <button type="button" class="sm" data-katneu="${art}">+ Kategorie</button>` : ''}</th></tr>${KAT.filter((k) => k.art === art).map((k) => `<tr${k.aktiv ? '' : ' class="inaktiv"'}><td><input name="name-${k.id}" value="${esc(k.name)}" aria-label="Name" required></td><td><input name="beschreibung-${k.id}" value="${esc(k.beschreibung || '')}" aria-label="Beschreibung"></td>${zelle(k, 'skr03')}${zelle(k, 'skr04')}<td>${k.schluessel ? '<span class="sub" title="wird von der Anwendung gebraucht">fest</span>' : `<input type="checkbox" name="aktiv-${k.id}" ${k.aktiv ? 'checked' : ''} style="width:auto;min-height:0">`}</td></tr>`).join('')}</tbody>`).join('')}</table>
 <div class="row" style="margin-top:10px"><span class="sp"></span><button class="pri">Kategorien speichern</button></div></form>`;
 };
-const konfFormular = (reiter) => !KONF ? '<p class="sub">Einstellungen werden geladen …</p>' : `<form class="card" id="konfform" style="max-width:720px">${reiter === 'praxis' ? praxisFormular() : [['praxis', 'Rechnungskopf und -fuß'], ['mail', 'Postausgang und Posteingang'], ['fints', 'Bankverbindung'], ['zeitplaene', 'Automatische Abläufe'], ['mahnwesen', 'Uhrzeit und Mahnwesen'], ['datev', 'Kontenrahmen und DATEV-Export']].filter(([g]) => g === reiter).map(([g, titel]) => `<h2 style="margin-top:0">${titel}</h2>${KONF.felder[g].map(([n, l, geheim]) => `<label for="k-${n}">${l}</label>${geheim
+const laufTagWahl = () => { const w = KONF.werte.RECHNUNG_ZEITPLAN; return /^\d+$/.test(w || '') ? +w : 3; };
+// Rechnungspostfach: alle x Minuten oder deaktiviert (nur manueller Abruf)
+const eingangFeld = () => {
+  const w = KONF.werte.EINGANG_ZEITPLAN, aus = w === 'aus', min = /^\d+$/.test(w || '') ? +w : 15;
+  return `<div class="row" style="flex-wrap:wrap;gap:8px"><select id="k-EINGANG_ZEITPLAN" data-eingangmodus style="width:auto"><option value="an">alle</option><option value="aus" ${aus ? 'selected' : ''}>Deaktiviert (manueller Abruf)</option></select><span data-eingangmin class="row" style="gap:6px" ${aus ? 'hidden' : ''}><input name="EINGANG_ZEITPLAN" type="number" min="1" max="1440" value="${min}" aria-label="Minuten" style="width:6em"><span>Minuten</span></span></div>`;
+};
+// Abrufzeiten als Liste; keine Zeit = FinTS-Abruf deaktiviert (FINTS_ZEITPLAN=aus)
+const abrufzeitenFeld = () => {
+  const liste = String(KONF.werte.FINTS_ABRUFZEITEN || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const zeiten = KONF.werte.FINTS_ZEITPLAN === 'aus' ? [] : liste.length ? liste : ['08:00', '16:00'];
+  return `<div id="abrufzeiten" class="row" style="flex-wrap:wrap;gap:8px">${zeiten.map((z) => abrufzeitHtml(z)).join('')}<span class="sub" data-zeitleer ${zeiten.length ? 'hidden' : ''}>Deaktiviert</span><button type="button" class="sm" data-zeitneu>+ Uhrzeit hinzufügen</button></div>`;
+};
+const abrufzeitHtml = (z) => `<span class="row" style="gap:4px" data-zeit><input type="time" data-abrufzeit value="${esc(z.padStart(5, '0'))}" aria-label="Abrufzeit" style="width:auto"><button type="button" class="sm" data-zeitweg title="Uhrzeit entfernen" aria-label="Uhrzeit entfernen">✕</button></span>`;
+const konfFormular = (reiter) => !KONF ? '<p class="sub">Einstellungen werden geladen …</p>' : `<form class="card" id="konfform" style="max-width:720px">${reiter === 'praxis' ? praxisFormular() : [['praxis', 'Rechnungskopf und -fuß'], ['mail', 'Postausgang und Posteingang'], ['fints', 'Bankverbindung'], ['zeitplaene', 'Automatische Abläufe'], ['mahnwesen', 'Mahnwesen'], ['datev', 'Kontenrahmen und DATEV-Export']].filter(([g]) => g === reiter).map(([g, titel]) => `<h2 style="margin-top:0">${titel}</h2>${KONF.felder[g].map(([n, l, geheim]) => `${n === 'FINTS_ZEITPLAN' ? '' : `<label for="k-${n === "FINTS_ABRUFZEITEN" ? "abrufzeiten" : n}">${l}</label>`}${geheim
       ? `<input id="k-${n}" name="${n}" type="password" autocomplete="new-password" placeholder="${KONF.werte[n].gesetzt ? 'gespeichert – leer lassen, um es zu behalten' : 'nicht gesetzt'}">`
       : n === 'DATEV_KONTENRAHMEN' ? `<select id="k-${n}" name="${n}">${[['frei', 'Freiberufler (nur EÜR nach Kategorien, ohne Konten)'], ['03', 'SKR03'], ['04', 'SKR04']].map(([v, l]) => `<option value="${v}" ${(KONF.werte[n] || '03') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+      : n === 'RECHNUNG_ZEITPLAN' ? `<select id="k-${n}" name="${n}"><option value="aus" ${KONF.werte[n] === 'aus' ? 'selected' : ''}>Keiner (nur manuell)</option>${Array.from({ length: 28 }, (_, i) => i + 1).map((t) => `<option value="${t}" ${KONF.werte[n] !== 'aus' && laufTagWahl() === t ? 'selected' : ''}>${t}. Tag des Monats</option>`).join('')}</select>`
+      : n === 'RECHNUNG_LAUFZEIT' ? `<input id="k-${n}" name="${n}" type="time" value="${esc((KONF.werte[n] || '06:00').padStart(5, '0'))}" style="width:auto">
+<label for="k-autoversand">Rechnungen nach dem Lauf</label><select id="k-autoversand" data-autoversand><option value="0">Zur Prüfung im Rechnungsausgang lassen</option><option value="1" ${EIN?.autoversand ? 'selected' : ''}>Automatisch per E-Mail versenden</option></select>
+<p class="sub" style="margin:4px 0 0">Ohne E-Mail-Adresse oder bei einem Versandfehler bleibt eine Rechnung immer im Rechnungsausgang. Der Versand braucht ein E-Mail-Konto mit dem Schalter Rechnungsversand (System → E-Mail-Konten).</p>`
+      : n === 'FINTS_ZEITPLAN' ? ''
+      : n === 'FINTS_ABRUFZEITEN' ? abrufzeitenFeld()
+      : n === 'EINGANG_ZEITPLAN' ? eingangFeld()
       : n.endsWith('_ZEITPLAN') ? `<select id="k-${n}" name="${n}">${[['an', 'An'], ['aus', 'Aus']].map(([v, l]) => `<option value="${v}" ${(KONF.werte[n] === 'aus' ? 'aus' : 'an') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`
       : n.endsWith('_CENT') ? `<input id="k-${n}" name="${n}" type="number" min="0" step="0.01" placeholder="0,00" value="${KONF.werte[n] === '' ? '' : (Number(KONF.werte[n]) / 100).toFixed(2)}">`
       : `<input id="k-${n}" name="${n}" value="${esc(KONF.werte[n])}">`}`).join('')}${g === 'praxis' ? `<label for="k-logo">Logo im Rechnungskopf (PNG oder JPEG, bis ca. 500 KB)</label><div class="row">${KONF.logo ? `<img src="/api/konfiguration/logo?${S.logoV || 0}" alt="Logo" style="max-height:60px;max-width:180px">` : '<span class="sub">kein Logo – im Kopf steht der Praxisname</span>'}<span class="sp"></span><input id="k-logo" type="file" accept="image/png,image/jpeg" data-logo style="width:auto">${KONF.logo ? '<button type="button" data-logoweg>Entfernen</button>' : ''}</div>` : ''}${g === 'mail' ? '<div class="row" style="margin-top:10px"><button type="button" data-mailtest>Verbindung testen</button><span class="sub">erst speichern, dann testen</span></div>' : ''}${g === 'datev' ? '<p class="hint">Die Konten je Kategorie stehen in der Tabelle unten. Die vorgeschlagenen Konten gehen von umsatzsteuerfreier Lerntherapie (§ 4 Nr. 21 UStG) aus – Kontenrahmen und Konten bitte mit der Steuerberatung abstimmen. Den Export gibt es unter <a href="#eingang">Belege</a> → EÜR-Übersicht.</p>' : ''}${g === 'fints' ? '<p class="hint">Den Abruf prüfst du auf der Seite <a href="#umsaetze">Umsätze</a> mit „Jetzt abrufen“. Bei der ersten Verbindung muss die Freigabe in der S-pushTAN-App bestätigt werden.</p>' : ''}`).join('')}
@@ -535,6 +555,7 @@ function popup(text, { ja, nein, gefahr } = {}) {
 const hinweis = (text) => popup(text);
 const frage = (text, ja = 'Ja', gefahr = true) => popup(text, { ja, nein: 'Abbrechen', gefahr });
 const POST = erstellePost({ api, esc, render: () => render(), hinweis, frage });
+const BANK = erstelleBank({ api, esc, render: () => render(), hinweis, frage, eur, datum });
 
 // ---------- Dialoge ----------
 function statusDialog(id) {
@@ -893,7 +914,16 @@ document.addEventListener('submit', (e) => {
       else if (el.name.endsWith('_CENT')) daten[el.name] = el.value === '' ? '' : String(centAusEingabe(el.value)); // Euro-Eingabe, gespeichert in Cent
       else daten[el.name] = el.value;
     }
-    return aktion(async () => { KONF = await api('/konfiguration', { methode: 'PUT', daten }); EIN = await api('/einstellungen'); hinweis('Einstellungen gespeichert.'); });
+    const modus = f.querySelector('[data-eingangmodus]');
+    if (modus?.value === 'aus') daten.EINGANG_ZEITPLAN = 'aus';
+    const abruf = f.querySelector('#abrufzeiten');
+    if (abruf) {
+      const zeiten = [...abruf.querySelectorAll('[data-abrufzeit]')].map((i) => i.value).filter(Boolean);
+      daten.FINTS_ZEITPLAN = zeiten.length ? 'an' : 'aus';
+      if (zeiten.length) daten.FINTS_ABRUFZEITEN = [...new Set(zeiten)].sort().join(', ');
+    }
+    const av = f.querySelector('[data-autoversand]');
+    return aktion(async () => { if (av) await api('/einstellungen', { methode: 'PUT', daten: { autoversand: av.value === '1' } }); KONF = await api('/konfiguration', { methode: 'PUT', daten }); EIN = await api('/einstellungen'); hinweis('Einstellungen gespeichert.'); });
   }
   if (f.id === 'katform') {
     const w = new FormData(f);
@@ -918,10 +948,7 @@ document.addEventListener('submit', (e) => {
     schliessen();
     return aktion(() => (f.dataset.id ? api(`/terminarten/${f.dataset.id}`, { methode: 'PUT', daten }) : api('/terminarten', { methode: 'POST', daten })));
   }
-  if (f.id === 'avform') {
-    const autoversand = f.querySelector('[name=autoversand]').checked;
-    return aktion(async () => { await api('/einstellungen', { methode: 'PUT', daten: { autoversand } }); hinweis(autoversand ? 'Automatischer Versand ist eingeschaltet.' : 'Rechnungen bleiben zur Prüfung im Rechnungsausgang.'); });
-  }
+
   if (f.id === 'eform') {
     const daten = Object.fromEntries(SATZ.map(([n]) => [n, centAusEingabe(f.querySelector(`#e-${n}`).value) ?? 0]));
     return aktion(() => api('/einstellungen', { methode: 'PUT', daten }));
@@ -988,3 +1015,18 @@ setInterval(async () => {
   try { await laden(); } catch { /* nächster Versuch */ }
   render();
 }, 60000);
+
+// Automatische Abläufe: Abrufzeiten hinzufügen/entfernen, Postfach-Modus umschalten (ohne Neuzeichnen, Eingaben bleiben)
+document.addEventListener('click', (e) => {
+  const box = e.target.closest('#abrufzeiten');
+  if (!box) return;
+  if (e.target.closest('[data-zeitneu]')) {
+    const letzte = [...box.querySelectorAll('[data-abrufzeit]')].pop()?.value;
+    e.target.closest('[data-zeitneu]').insertAdjacentHTML('beforebegin', abrufzeitHtml(letzte ? `${String((+letzte.slice(0, 2) + 4) % 24).padStart(2, '0')}:${letzte.slice(3)}` : '08:00'));
+  } else if (e.target.closest('[data-zeitweg]')) e.target.closest('[data-zeit]').remove();
+  else return;
+  box.querySelector('[data-zeitleer]').hidden = !!box.querySelector('[data-abrufzeit]');
+});
+document.addEventListener('change', (e) => {
+  if (e.target.matches('[data-eingangmodus]')) e.target.closest('div').querySelector('[data-eingangmin]').hidden = e.target.value === 'aus';
+});
